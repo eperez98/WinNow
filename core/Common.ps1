@@ -14,10 +14,10 @@ function Initialize-WNContext {
 
     $global:WN = [ordered]@{
         Name             = 'WinNow'
-        Version          = '1.7.4A'
-        Channel          = 'Glassware Polish'
-        GuiVersion       = '1.7.4A'
-        GuiChannel       = 'Glassware Polish'
+        Version          = '1.7.6A'
+        Channel          = 'Adjustment Review'
+        GuiVersion       = '1.7.6A'
+        GuiChannel       = 'Adjustment Review'
         Author           = 'ErickP (Eperez98)'
         Repo             = 'https://github.com/eperez98/Winnow'
         Donate           = 'https://www.paypal.com/donate/?business=erapc%40outlook.com&currency_code=USD'

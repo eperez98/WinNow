@@ -57,6 +57,8 @@ function Update-WNGuiTweakSelection {
     $g = $script:WNGui
     $selected = @($g.TweakList.Rows | Where-Object Selected)
     $g.TweakSelectionTitle.Text = T 'glassware.selected' $selected.Count
+    $g.TweakReview.Content.Children[1].Text = T 'glassware.reviewCount' $selected.Count
+    [Windows.Automation.AutomationProperties]::SetName($g.TweakReview, $g.TweakReview.Content.Children[1].Text)
     $hidden = @($selected | Where-Object { -not $g.TweakList.View.Contains($_) }).Count
     $g.TweakHidden.Text = T 'glassware.hidden' $hidden
     $g.TweakHidden.Visibility = if ($hidden) { 'Visible' } else { 'Collapsed' }
@@ -85,12 +87,45 @@ function Update-WNGuiGlasswareLayout {
     if (-not $g.TweakSide) { return }
     [Windows.Controls.DockPanel]::SetDock($g.TweakSide, $(if ($wide) { 'Right' } else { 'Bottom' }))
     $g.TweakSide.Width = if ($wide) { 250 } else { [double]::NaN }
-    $g.TweakSide.Height = if ($wide) { [double]::NaN } else { 150 }
+    $showDetails = $wide -or $g.TweakSelectionExpanded
+    $g.TweakSelectionToggle.Visibility = if ($wide) { 'Collapsed' } else { 'Visible' }
+    $g.TweakSelectionScroll.Visibility = if ($showDetails) { 'Visible' } else { 'Collapsed' }
+    $g.TweakSide.Height = if ($wide -or -not $showDetails) { [double]::NaN } else { 178 }
     $g.TweakSide.Margin = if ($wide) { '12,0,0,0' } else { '0,8,0,0' }
 }
 
+function Show-WNGuiTweakResults {
+    param([object[]]$Results)
+    $g = $script:WNGui
+    $g.Ctl.LogToggle.IsChecked = $true
+    $g.Log.Visibility = 'Visible'
+    $g.LastTweakResults = @($Results)
+    Add-WNGuiLog (T 'glassware.results')
+    foreach ($result in $Results) {
+        Add-WNGuiLog ("{0}: {1}" -f (T "glassware.plan$($result.Status)" $result.Detail), $result.Name)
+    }
+    $backup = $Results | Where-Object BackupFile | Select-Object -First 1
+    if ($backup) {
+        $g.TweakRestoreBatch.Tag = $backup.BackupFile
+        $g.TweakRestoreBatch.Visibility = 'Visible'
+    }
+}
+
+function Restore-WNGuiTweakBatch {
+    param([string]$Path)
+    $g = $script:WNGui
+    if ($g.Job -or -not $Path -or -not (Confirm-WNGui (T 'glassware.restoreBatchAsk') -Plain)) { return }
+    Start-WNGuiJob -Label (T 'glassware.restoreBatch') -Arguments @($Path, $WN.DryRun) -Script {
+        param($file, $dry)
+        $WN.DryRun = $dry
+        $backup = Get-WNBackups | Where-Object File -eq $file | Select-Object -First 1
+        if ($backup) { Restore-WNBackup -Backup $backup }
+        else { Write-WNStatus (T 'glassware.restoreBatchMissing') Warn 'Backup' }
+    }.ToString() -OnDone { Update-WNGuiTweakStates }
+}
+
 function Show-WNGuiChangeReview {
-    param([string]$Message, [object[]]$Rows, [switch]$RestorePoint)
+    param([string]$Message, [object[]]$Rows, [switch]$RestorePoint, [object[]]$Results)
     $g = $script:WNGui
     $dialog = New-Object Windows.Window
     $dialog.Owner = $g.Window
@@ -100,7 +135,7 @@ function Show-WNGuiChangeReview {
     $dialog.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
     $dialog.ResizeMode = 'NoResize'
     $dialog.ShowInTaskbar = $false
-    $dialog.Title = T 'glassware.review'
+    $dialog.Title = if ($Results.Count) { T 'glassware.results' } else { T 'glassware.review' }
     $dialog.FontFamily = $g.Window.FontFamily
     $dialog.FontSize = $g.Window.FontSize
     $dialog.Resources.MergedDictionaries.Add($g.Window.Resources)
@@ -110,10 +145,39 @@ function Show-WNGuiChangeReview {
     $intro = New-WNGuiText $Message -Dim -Wrap -Margin '0,6,0,14'
     $items = New-Object Windows.Controls.ItemsControl
     $items.ItemTemplate = $g.Window.Resources['ReviewTableRow']
-    $items.ItemsSource = $Rows
+    if ($Results.Count) {
+        $items.ItemsSource = @($Results | ForEach-Object {
+            [pscustomobject]@{
+                Name = $_.Name; Group = T "cat.$($_.Tweak.Category)"; RiskLabel = T "risk.$($_.Tweak.Risk)"; Item = $_.Tweak
+                Plan = T "glassware.plan$($_.Status)" $_.Detail
+            }
+        })
+    } else {
+        $cached = @{}
+        foreach ($row in $Rows) { $cached[$row.Key] = $row.State }
+        $byKey = @{}
+        foreach ($step in (Get-WNTweakBatchPlan -Tweaks @($Rows | ForEach-Object Item) -CachedStates $cached)) { $byKey[$step.Key] = $step }
+        $items.ItemsSource = @($Rows | ForEach-Object {
+            $step = $byKey[$_.Key]
+            [pscustomobject]@{
+                Name = $_.Name; Group = $_.Group; RiskLabel = $_.RiskLabel; Item = $_.Item
+                Plan = T "glassware.plan$($step.Status)" $step.Detail
+            }
+        })
+    }
     $scroll = New-WNGuiScroll $items
     $scroll.MaxHeight = [Math]::Max(90, [Windows.SystemParameters]::WorkArea.Height - 450)
     $table = New-WNGuiTweakTable $scroll (T 'glassware.change')
+    if ($Results.Count) {
+        $close = New-WNGuiButton (T 'glassware.closeResults') -Accent -Always
+        $close.IsCancel = $true
+        $close.HorizontalAlignment = 'Right'
+        $close.Margin = '0,14,0,0'
+        $dialog.Content = New-WNGuiPanel -Orientation Vertical -Children @($heading, $intro, $table, $close)
+        $dialog.Content.Margin = '24'
+        [void]$dialog.ShowDialog()
+        return
+    }
     $restore = New-Object Windows.Controls.CheckBox
     Initialize-WNGuiSwitch $restore
     $restore.Content = T 'glassware.restore'
@@ -137,68 +201,30 @@ function Show-WNGuiChangeReview {
 
 #region Navigation pane
 function New-WNGuiNavItem {
-    param([string]$Key, [string]$Glyph, [string]$Label, [switch]$Child, [switch]$Expandable)
-    $g = $script:WNGui
+    param([string]$Key, [string]$Glyph, [string]$Label)
     $r = New-Object Windows.Controls.RadioButton
-    $r.Style = $g.Window.Resources['NavItem']
+    $r.Style = $script:WNGui.Window.Resources['NavItem']
     $r.Tag = [string][char][Convert]::ToInt32($Glyph, 16)
-    $r.Name = 'Nav_' + ($Key -replace '\W', '_')
-    # Own group per item: Set-WNGuiNavSelection marks the page and, for a tool, its group too
+    $r.Name = 'Nav_' + $Key
     $r.GroupName = $r.Name
-    $text = New-WNGuiText $Label -Size $(if ($Child) { 13 } else { 13.5 })
-    $text.TextTrimming = 'CharacterEllipsis'
-    if ($Expandable) {
-        # The chevron opens the group's tools in the pane without leaving the page
-        $chev = New-Object Windows.Controls.Button
-        $chev.Style = $g.Window.Resources['NavChevron']
-        $chev.Content = [string][char]0xE70D
-        $chev.ToolTip = T 'nav.showTools'
-        $chev.Tag = $r.Name
-        [Windows.Automation.AutomationProperties]::SetName($chev, (T 'nav.showTools'))
-        $chev.Add_Click({ param($s, $e) $e.Handled = $true; Switch-WNGuiNavGroup $this.Tag })
-        $dock = New-Object Windows.Controls.DockPanel
-        [Windows.Controls.DockPanel]::SetDock($chev, 'Right')
-        [void]$dock.Children.Add($chev)
-        [void]$dock.Children.Add($text)
-        $r.Content = $dock
-        $g.NavChevrons[$r.Name] = $chev
-    } else {
-        $r.Content = $text
-    }
-    if ($Child) { $r.Margin = '22,1,6,1'; $r.Height = 34 }
+    $r.Content = New-WNGuiText $Label -Size 13.5
+    $r.Content.TextTrimming = 'CharacterEllipsis'
     $r.ToolTip = $Label
     [Windows.Automation.AutomationProperties]::SetName($r, $Label)
     return $r
 }
 
-function Switch-WNGuiNavGroup {
-    # Progressive disclosure: a group shows its tools under it (the pane opens first if it is compact)
-    param([string]$Name, [switch]$Open)
-    $g = $script:WNGui
-    $kids = $g.NavKids[$Name]
-    if (-not $kids) { return }
-    if (-not $g.NavExpanded) { Set-WNGuiNavExpanded $true }
-    $show = if ($Open) { $true } else { $kids.Visibility -ne 'Visible' }
-    $kids.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }
-    $chev = $g.NavChevrons[$Name]
-    if ($chev) { $chev.Content = [string][char]$(if ($show) { 0xE70E } else { 0xE70D }) }
-    if ($show -and (Test-WNGuiPageMotion)) {
-        $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, [Windows.Duration]::new([TimeSpan]::FromMilliseconds(170)))
-        $fade.FillBehavior = 'Stop'
-        $kids.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
-    }
-}
+
 
 function Set-WNGuiNavSelection {
+    # The page's item is marked, and for a tool its group as well, so the compact pane still shows where you are
     param([string]$Id)
     $g = $script:WNGui
-    $leaf = $g.NavButtons[$Id]
-    $group = $g.NavGroupOf[$Id]
-    $target = if ($group -and $g.NavKids[$group.Name].Visibility -ne 'Visible') { $group } else { $leaf }
+    $target = if ($g.NavGroupOf[$Id]) { $g.NavGroupOf[$Id] } else { $g.NavButtons[$Id] }
     $previous = $g.NavSelected
     $g.NavSelected = $target
     foreach ($button in $g.NavAll) {
-        $selected = $button -eq $leaf -or $button -eq $group
+        $selected = $button -eq $target
         if ($button.IsChecked -ne $selected) { $button.IsChecked = $selected }
     }
     Move-WNGuiSelection $previous $target $g.Ctl.NavPane
@@ -221,88 +247,76 @@ function Set-WNGuiNavExpanded {
     $g.Ctl.NavToggle.Width = if ($On) { 36 } else { 44 }
     $g.Ctl.NavToggle.HorizontalAlignment = if ($On) { 'Right' } else { 'Center' }
     Set-WNGuiNavWidth
-    if (-not $On) {
-        foreach ($k in $g.NavKids.Keys) {
-            $g.NavKids[$k].Visibility = 'Collapsed'
-            $g.NavChevrons[$k].Content = [string][char]0xE70D
-        }
-    }
 }
 
 function Build-WNGuiNav {
-    # Home, one item per group of tools (each opens its tools as cards; expanded, it lists them), then What's new,
-    # Support, Terminal mode and About at the foot
     $g = $script:WNGui
     $ctl = $g.Ctl
-    $g.NavTargets = @{}; $g.NavKids = @{}; $g.NavChevrons = @{}; $g.NavGroupOf = @{}; $g.NavExpanded = $false
     $g.NavAll = New-Object 'System.Collections.Generic.List[object]'
-    $go = {
-        $g = $script:WNGui
-        $t = $g.NavTargets[$this.Name]
-        if ($t.Action) { $this.IsChecked = $false; & $t.Action; return }
-        if ($t.Group -and $g.NavExpanded) { Switch-WNGuiNavGroup $this.Name -Open }
-        if ($g.Current -ne $t.Page) { Show-WNGuiPage $t.Page }
+    $g.NavGroupOf = @{}
+    $sections = [ordered]@{
+        home = @{ Label = 'gui.navHome'; Pages = @('home') }
+        tweaks = @{ Label = 'glassware.adjustments'; Pages = @('tweaks', 'prefs', 'startup', 'services') }
+        apps = @{ Label = 'glassware.apps'; Pages = @('apps', 'uninstall') }
+        repair = @{ Label = 'main.secMaintain'; Pages = @('repair', 'updates', 'profiles') }
+        backups = @{ Label = 'glassware.recovery'; Pages = @('backups') }
+        system = @{ Label = 'glassware.tools'; Pages = @('system', 'dns', 'hosts', 'logs' ) }
     }
-    $add = {
-        param($Item, $Panel, [string]$Page, [scriptblock]$Action, [switch]$Group)
-        $g.NavTargets[$Item.Name] = @{ Page = $Page; Action = $Action; Group = [bool]$Group }
-        $Item.Add_Click($go)
-        if ($Page) { $g.NavAll.Add($Item) }
-        [void]$Panel.Children.Add($Item)
-    }
-    $homeItem = New-WNGuiNavItem 'home' 'E80F' (T 'gui.navHome')
-    & $add $homeItem $ctl.NavPanel 'home'
-    $g.NavButtons['home'] = $homeItem
-    $primary = [ordered]@{ tweaks = 'glassware.adjustments'; apps = 'glassware.apps'; repair = 'glassware.repair' }
-    foreach ($id in $primary.Keys) {
-        $page = $g.Pages[$id]
-        $item = New-WNGuiNavItem $id $page.Icon (T $primary[$id])
-        & $add $item $ctl.NavPanel $id
+    foreach ($id in $sections.Keys) {
+        $section = $sections[$id]
+        $item = New-WNGuiNavItem $id $g.Pages[$id].Icon (T $section.Label)
+        $item.Add_Click({
+            $id = $this.Name.Substring(4)
+            if ($script:WNGui.Current -ne $id) { Show-WNGuiPage $id }
+        })
         $g.NavButtons[$id] = $item
-    }
-    [void]$ctl.NavPanel.Children.Add((New-Object Windows.Controls.Separator -Property @{ Margin = '12,8,12,8'; Opacity = 0.28 }))
-    $groupIcons = @{ 'main.secOptimize' = 'E713'; 'main.secApps' = 'E71D'; 'main.secMaintain' = 'E90F'; 'main.secNetwork' = 'E774'; 'main.secSystem' = 'E7F4'; 'main.secTool' = 'E8F1' }
-    $sections = @($g.Pages.Values | Where-Object { $_.Section -and $_.Id -ne 'about' } | ForEach-Object { $_.Section } | Select-Object -Unique)
-    foreach ($sec in $sections) {
-        $members = @($g.Pages.Values | Where-Object { $_.Section -eq $sec -and $_.Id -ne 'about' })
-        Register-WNGuiPage "grp:$sec" $groupIcons[$sec] $sec (T $sec) (T 'gui.groupSub' $members.Count) ${function:Build-WNGuiGroup}
-        $g.Pages["grp:$sec"].Group = $true
-        $grp = New-WNGuiNavItem "grp:$sec" $groupIcons[$sec] (T $sec) -Expandable
-        & $add $grp $ctl.NavPanel "grp:$sec" -Group
-        $g.NavButtons["grp:$sec"] = $grp
-        $kids = New-Object Windows.Controls.StackPanel
-        $kids.Visibility = 'Collapsed'
-        foreach ($pg in $members | Where-Object { $_.Id -notin $primary.Keys }) {
-            $it = New-WNGuiNavItem $pg.Id $pg.Icon $pg.Title -Child
-            & $add $it $kids $pg.Id
-            $g.NavButtons[$pg.Id] = $it
-            $g.NavGroupOf[$pg.Id] = $grp
+        $g.NavAll.Add($item)
+        [void]$ctl.NavPanel.Children.Add($item)
+        foreach ($page in $section.Pages) {
+            if ($page -ne $id) { $g.NavGroupOf[$page] = $item }
+            $g.Pages[$page].Navigation = $section
         }
-        [void]$ctl.NavPanel.Children.Add($kids)
-        $g.NavKids[$grp.Name] = $kids
     }
     $news = New-WNGuiNavItem 'news' 'E789' (T 'gui.railNews')
-    & $add $news $ctl.NavFooter '' { Show-WNGuiNews -All }
-    $don = New-WNGuiNavItem 'donate' 'EB51' (T 'gui.railDonate')
-    $don.ToolTip = T 'about.donateTip'
-    & $add $don $ctl.NavFooter '' { Start-Process $WN.Donate }
-    # Terminal mode: the same tools in the console; this window closes
+    $news.Add_Click({ $this.IsChecked = $false; Show-WNGuiNews -All })
     $term = New-WNGuiNavItem 'terminal' 'E756' (T 'nav.terminal')
-    $term.ToolTip = T 'nav.terminalTip'
-    & $add $term $ctl.NavFooter '' { Switch-WNGuiToTerminal }
+    $term.Add_Click({ $this.IsChecked = $false; Switch-WNGuiToTerminal })
     $about = New-WNGuiNavItem 'about' 'E946' (T 'gui.railAbout')
-    & $add $about $ctl.NavFooter 'about'
+    $about.Add_Click({ Show-WNGuiPage 'about' })
     $g.NavButtons['about'] = $about
-
+    $g.NavAll.Add($about)
+    foreach ($item in $news, $term, $about) { [void]$ctl.NavFooter.Children.Add($item) }
     Set-WNGuiNavExpanded $true
     $ctl.NavToggle.ToolTip = T 'nav.toggle'
-    [Windows.Automation.AutomationProperties]::SetName($ctl.NavToggle, (T 'nav.toggle'))
+    [Windows.Automation.AutomationProperties]::SetName($ctl.NavToggle, $ctl.NavToggle.ToolTip)
     $ctl.NavToggle.Add_Click({
         $g = $script:WNGui
         $g.NavCompactPreferred = $g.NavExpanded
         Set-WNGuiNavExpanded (-not $g.NavExpanded)
     })
     $g.Window.Add_SizeChanged({ if ($_.WidthChanged) { Update-WNGuiGlasswareLayout } })
+}
+
+function Update-WNGuiSectionTabs {
+    param($Page)
+    $tabs = $script:WNGui.Ctl.SectionTabs
+    $ids = @($Page.Navigation.Pages | Where-Object { $_ })
+    if ($ids.Count -le 1) { $tabs.Content = $null; $tabs.Visibility = 'Collapsed'; return }
+    $section = $Page.Navigation
+    if (-not $section.Buttons) {
+        $labels = @{ apps = 'glassware.catalog'; repair = 'glassware.repair'; system = 'glassware.thisPc' }
+        $options = foreach ($id in $ids) {
+            $text = if ($labels[$id]) { T $labels[$id] } else { $script:WNGui.Pages[$id].Title }
+            @{ Text = $text; Value = $id }
+        }
+        $section.Buttons = New-WNGuiSegments "section_$($ids[0])" $options {
+            if ($script:WNGui.Current -ne $this.Tag) { Show-WNGuiPage $this.Tag }
+        } -NoBodyMotion -Wrap
+    }
+    $tabs.Content = $section.Buttons
+    $tabs.Visibility = 'Visible'
+    $active = $section.Buttons.Children | Where-Object Tag -eq $Page.Id | Select-Object -First 1
+    if ($active -and -not $active.IsChecked) { $active.IsChecked = $true }
 }
 #endregion
 
@@ -315,17 +329,17 @@ $script:WNNewsByVersion = [ordered]@{
     '1.7.2' = @('upgrade')
     '1.7.3' = @('glassware')
     '1.7.4A' = @('glasswarePolish')
+    '1.7.6A' = @('adjustmentPlan')
 }
 
 function Get-WNGuiNewsSlides {
     param([switch]$All)
-    $current = [version]$WN.Version
+    $current = (ConvertTo-WNVersion $WN.Version)
     $settings = Get-WNSettings
-    $seen = $null
-    $valid = [version]::TryParse([string]$settings.NewsSeen, [ref]$seen)
-    $versions = @($script:WNNewsByVersion.Keys | Where-Object { [version]$_ -le $current } | Sort-Object { [version]$_ } -Descending)
+    $seen = ConvertTo-WNVersion $settings.NewsSeen
+    $versions = @($script:WNNewsByVersion.Keys | Where-Object { (ConvertTo-WNVersion $_) -le $current } | Sort-Object { (ConvertTo-WNVersion $_) } -Descending)
     $slides = foreach ($version in $versions) {
-        if ($All -or [version]$version -eq $current -or ($valid -and [version]$version -gt $seen)) {
+        if ($All -or (ConvertTo-WNVersion $version) -eq $current -or ($seen -and (ConvertTo-WNVersion $version) -gt $seen)) {
             $script:WNNewsByVersion[$version]
         }
     }
@@ -334,8 +348,8 @@ function Get-WNGuiNewsSlides {
 
 function Test-WNGuiNewsDue {
     $settings = Get-WNSettings
-    $seen = $null
-    if ([version]::TryParse([string]$settings.NewsSeen, [ref]$seen) -and $seen -gt [version]$WN.Version) { return $false }
+    $seen = ConvertTo-WNVersion $settings.NewsSeen
+    if ($seen -and $seen -gt (ConvertTo-WNVersion $WN.Version)) { return $false }
     return $settings.NewsRevision -ne "$($WN.Version)/2"
 }
 

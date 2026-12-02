@@ -6,16 +6,33 @@ All notable changes to WinNow are listed here. The format follows
 ## [Unreleased]
 
 ### Planned
-- **1.8 Trusted Updates** (on the way): A history of every session so a whole session can be undone; the final, calmer GUI Rethinked, still marked as a GUI
+- **1.8A Trusted Updates** (on the way): A history of every session so a whole session can be undone; the final, calmer GUI Rethinked, still marked as a GUI
   preview.
-- **1.8.1 Polish** (idea): A closing dialog in the window's own look.
-- **1.8.2 Starting Point** (idea): A starting point tour of what WinNow offers and what is new; Office Helper: remove
+- **1.8B Polish** (idea): A closing dialog in the window's own look.
+- **1.8C Starting Point** (idea): A starting point tour of what WinNow offers and what is new; Office Helper: remove
   Outlook (new or classic) and Office, install Thunderbird, LibreOffice or OpenOffice.
-- **1.8.3 GUI Terminal Update** (idea): A task window with the live output and a progress bar for updates, upgrades
+- **1.8D GUI Terminal Update** (idea): A task window with the live output and a progress bar for updates, upgrades
   and removals; it closes by itself when done.
 - **2.0 Store Edition** (idea): An MSIX package published in the Microsoft Store: a native launcher, updates through
   the Store, and the same tools.
 - More changes may be added and others removed.
+
+## [1.7.6A] - 2026-12-02 - Adjustment Review
+
+### Added
+
+- Preview the same adjustment plan used by simulation and application. The plan flags items that will run, are already applied, or conflict with another selection.
+- Report each adjustment separately in the task log and expose the latest batch results from Home.
+- Offer to restore the last batch when it saved a registry or service backup.
+
+### Changed
+
+- Group related tools into sidebar sections and tabs. Move the preset menu, simulation and review into the Adjustments workspace.
+- Keep the selected adjustments visible across filters and preserve the horizontal transitions and animated switches from 1.7.4A.
+
+### Fixed
+
+- Show the 1.7.6A highlights in What's New when the updated build is opened.
 
 ## [1.7.4A] - 2026-11-27 - Glassware Polish
 

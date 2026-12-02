@@ -2,11 +2,11 @@
 
 **English** · [Spanish](README.es.md)
 
-<img src="docs/readme-hero-174a-en.png" alt="WinNow 1.7.4A Glassware Polish on Windows 10 and 11" width="100%" />
+<img src="docs/readme-hero-176a-en.png" alt="WinNow 1.7.6A Adjustment Review on Windows 10 and 11" width="100%" />
 
 <br />
 
-[![Run WinNow](https://img.shields.io/badge/Run%20WinNow-1.7.4A%20Glassware%20Polish-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#run-it)
+[![Run WinNow](https://img.shields.io/badge/Run%20WinNow-1.7.6A%20Adjustment%20Review-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#run-it)
 
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-123A5C)
 ![PowerShell 5.1 | 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-123A5C)
@@ -54,20 +54,20 @@ One line in PowerShell runs it from GitHub. Logs and backups live in an admin-on
 
 ## Screenshots
 
-**WinNow 1.7.4A Glassware Polish** brings horizontal navigation, a selection highlight that follows the active tab, and switches that briefly compress when toggled. Motion follows your Windows settings.
+**WinNow 1.7.6A Adjustment Review** shows which adjustments will run, which are already applied, and which selections conflict. Simulation uses the same plan. The results show what happened to each item, and **Restore backup** is available when WinNow saves a registry or service backup.
 
-In **Adjustments**, choose what to change, check the risk level and see your selections in one place. Items hidden by a filter stay in the selection summary. Use **Simulate changes** to preview the steps or **Review changes** to inspect what will be applied.
+In **Adjustments**, related tools are organized into tabs. Choose a preset from one menu, inspect the selected changes and open **Review changes** from the same panel. The sidebar and tabs keep the Glassware transitions introduced in 1.7.4A.
 
-![Adjustments in the Dark theme with the Recommended filter and selected changes](screenshots/en/glassware-174a-adjustments.png)
+![Adjustments in the Dark theme with section tabs and selected changes](screenshots/en/glassware-176a-adjustments.png)
 
-| Home in the Dark theme | Advanced adjustments in the Light theme |
+| Home in the Dark theme | Adjustment plan in the Light theme |
 | --- | --- |
-| ![Home screen with shortcuts and the tools catalog](screenshots/en/glassware-174a-home.png) | ![Advanced adjustments with risk levels and the selection summary](screenshots/en/glassware-174a-advanced.png) |
+| ![Home with shortcuts, including the latest adjustment results](screenshots/en/glassware-176a-home.png) | ![Review showing planned changes, already applied items and conflicts](screenshots/en/glassware-176a-review.png) |
 
 <details>
-<summary>Review changes dialog</summary>
+<summary>Batch results</summary>
 
-![Review dialog showing the change list, risk levels and the optional restore-point switch](screenshots/en/glassware-174a-review.png)
+![Per-item results after a simulated adjustment batch](screenshots/en/glassware-176a-results.png)
 
 </details>
 
@@ -83,7 +83,7 @@ In **Adjustments**, choose what to change, check the risk level and see your sel
 
 </details>
 
-<sub>Screenshots show sample selections. No system changes were applied.</sub>
+<sub>Screenshots show sample selections and PC details. No system changes were applied.</sub>
 
 ## Features
 

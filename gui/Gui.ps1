@@ -581,6 +581,7 @@ function Show-WNGuiPage {
     $g.Ctl.ToolbarHost.Visibility = if ($p.Toolbar.Children.Count) { 'Visible' } else { 'Collapsed' }
     $g.Ctl.BodyHost.Content = $p.Body
     $g.Current = $Id
+    Update-WNGuiSectionTabs $p
     # The search box follows the page: cleared, with a page-specific hint, off where there is nothing to search
     $box = $g.Ctl.SearchBox
     $box.Text = ''
@@ -621,9 +622,21 @@ function Update-WNGuiTweakStates {
 function Invoke-WNGuiTweaks {
     # $Undo: undo the selected keys; $Flip: preferences, turn each selected switch to the other state
     param([string[]]$Keys, [switch]$Undo, [switch]$Flip, [string]$Label, [switch]$Simulate)
-    $onDone = if ($Simulate) { $null } else {
+    if (-not $Simulate -and $script:WNGui.TweakRestoreBatch) { $script:WNGui.TweakRestoreBatch.Visibility = 'Collapsed' }
+    $onDone = if ($Simulate) {
+        { param($results) if ($results.Count) { Show-WNGuiTweakResults $results } }
+    } else {
         {
-            foreach ($l in $script:WNGui.TweakList, $script:WNGui.PrefList) { foreach ($r in $l.Rows) { $r.Selected = $false } }
+            param($results)
+            if ($results.Count) {
+                Show-WNGuiTweakResults $results
+                if ($script:WNGui.Current -eq 'tweaks') {
+                    Show-WNGuiChangeReview -Message (T 'glassware.resultsIntro') -Results $results
+                }
+            }
+            foreach ($l in $script:WNGui.TweakList, $script:WNGui.PrefList) {
+                foreach ($r in $l.Rows) { $r.Selected = $false }
+            }
             Update-WNGuiTweakStates
         }
     }
@@ -639,7 +652,7 @@ function Invoke-WNGuiTweaks {
                 if ($on.Count) { Invoke-WNTweakBatch -Tweaks $on }
                 if ($off.Count) { Invoke-WNTweakBatch -Tweaks $off -Undo }
             } else {
-                Invoke-WNTweakBatch -Tweaks $tweaks -Undo:$undo
+                Invoke-WNTweakBatch -Tweaks $tweaks -Undo:$undo -PassThru:(-not $undo)
             }
         } finally {
             $WN.DryRun = $previousDryRun
@@ -718,15 +731,31 @@ function Build-WNGuiTweaks {
         $g.Log.Visibility = 'Visible'
         Invoke-WNGuiTweaks -Keys @($sel.Key) -Label (T 'glassware.simulate') -Simulate
     }
-    [Windows.Controls.DockPanel]::SetDock($preview, 'Bottom')
-    $preview.HorizontalAlignment = 'Stretch'
+    $restoreBatch = New-WNGuiButton (T 'glassware.restoreBatch') -Icon 'E777' -OnClick { Restore-WNGuiTweakBatch $this.Tag }
+    $restoreBatch.Visibility = 'Collapsed'
+    $g.TweakRestoreBatch = $restoreBatch
+    $g.TweakReview = New-WNGuiButton (T 'glassware.review') -Icon 'E73E' -Accent -OnClick {
+        $sel = Get-WNGuiSelected $script:WNGui.TweakList.Rows
+        if (-not $sel.Count) { return }
+        $adv = @($sel | Where-Object { $_.Item.Level -eq 'Advanced' })
+        $msg = T 'gui.confirmApply' $sel.Count
+        if ($adv.Count) { $msg += "`n`n" + (T 'gui.advSelected' (($adv.Name) -join ', ')) }
+        if (Confirm-WNGui $msg -Rows $sel) { Invoke-WNGuiTweaks -Keys @($sel.Key) -Label (T 'gui.apply') }
+    }
+    $g.TweakSelectionToggle = New-WNGuiButton (T 'glassware.toggleSelection') -Always -OnClick {
+        $g = $script:WNGui
+        $g.TweakSelectionExpanded = -not $g.TweakSelectionExpanded
+        Update-WNGuiGlasswareLayout
+    }
+    $buttons = New-WNGuiPanel -Wrap -Children @($preview, $g.TweakReview, $restoreBatch, $g.TweakSelectionToggle)
+    [Windows.Controls.DockPanel]::SetDock($buttons, 'Bottom')
     $g.TweakSelectionTitle = New-WNGuiText '' -Bold -Wrap -Margin '0,0,0,12'
     [Windows.Controls.DockPanel]::SetDock($g.TweakSelectionTitle, 'Top')
     $g.TweakSelectionItems = New-WNGuiPanel -Orientation Vertical
     $g.TweakHidden = New-WNGuiText '' -Dim -Wrap -Margin '0,0,0,8'
     [Windows.Controls.DockPanel]::SetDock($g.TweakHidden, 'Top')
-    $scroll = New-WNGuiScroll $g.TweakSelectionItems
-    foreach ($child in $preview, $g.TweakSelectionTitle, $g.TweakHidden, $scroll) { [void]$summary.Children.Add($child) }
+    $g.TweakSelectionScroll = New-WNGuiScroll $g.TweakSelectionItems
+    foreach ($child in $buttons, $g.TweakSelectionTitle, $g.TweakHidden, $g.TweakSelectionScroll) { [void]$summary.Children.Add($child) }
     $g.TweakSide = New-WNGuiGlass $summary
     [void]$dock.Children.Add($g.TweakSide)
     [void]$dock.Children.Add($table)
@@ -739,20 +768,31 @@ function Build-WNGuiTweaks {
     Update-WNGuiTweakSelection
 
     $all = @($WN.Config.tweaks | Where-Object Type -ne 'Toggle')
-    $preset = {
-        $keys = @($WN.Config.presets.($this.Tag).Tweaks)
-        foreach ($r in $script:WNGui.TweakList.Rows) { $r.Selected = $keys -contains $r.Key }
+    $preset = New-Object Windows.Controls.ComboBox
+    $preset.Style = $g.Window.Resources['GlassPicker']
+    $preset.Width = 146
+    $preset.Margin = '0,0,8,0'
+    $preset.ToolTip = T 'gui.preset'
+    [Windows.Automation.AutomationProperties]::SetName($preset, $preset.ToolTip)
+    [void]$preset.Items.Add((New-Object Windows.Controls.ComboBoxItem -Property @{ Content = (T 'gui.preset'); IsEnabled = $false }))
+    foreach ($name in 'Minimal', 'Standard', 'Heavy') {
+        [void]$preset.Items.Add((New-Object Windows.Controls.ComboBoxItem -Property @{ Content = (T "preset.$name"); Tag = $name }))
     }
+    $preset.SelectedIndex = 0
+    $preset.Add_SelectionChanged({
+        $name = $this.SelectedItem.Tag
+        if (-not $name) { return }
+        $keys = @($WN.Config.presets.$name.Tweaks)
+        foreach ($r in $script:WNGui.TweakList.Rows) { $r.Selected = $keys -contains $r.Key }
+        $this.SelectedIndex = 0
+    })
     $g.TweakSegs = New-WNGuiSegments 'tweakLevel' @(
         @{ Text = (T 'gui.levelRec' @($all | Where-Object Level -eq 'Recommended').Count); Value = 'Recommended' },
         @{ Text = (T 'gui.levelAdv' @($all | Where-Object Level -eq 'Advanced').Count); Value = 'Advanced' },
         @{ Text = (T 'gui.levelAll' $all.Count); Value = 'All' }) { Set-WNGuiTweakLevel $this.Tag }
     Add-WNGuiTools $p @(
         $g.TweakSegs,
-        (New-WNGuiText (T 'gui.preset') -Dim -Margin '4,0,8,0'),
-        (New-WNGuiButton (T 'preset.Minimal') -Tag 'Minimal' -OnClick $preset),
-        (New-WNGuiButton (T 'preset.Standard') -Tag 'Standard' -OnClick $preset),
-        (New-WNGuiButton (T 'preset.Heavy') -Tag 'Heavy' -OnClick $preset),
+        $preset,
         (New-WNGuiButton (T 'gui.markApplied') -Icon 'E81C' -OnClick {
             foreach ($r in $script:WNGui.TweakList.Rows) { $r.Selected = $r.Item.Type -eq 'Tweak' -and $r.State -in 'Applied', 'Partial' }
         }),
@@ -762,14 +802,6 @@ function Build-WNGuiTweaks {
         (New-WNGuiButton (T 'gui.undo') -Icon 'E7A7' -OnClick {
             $sel = Get-WNGuiSelected $script:WNGui.TweakList.Rows
             if ($sel.Count -and (Confirm-WNGui (T 'gui.confirmUndo' $sel.Count))) { Invoke-WNGuiTweaks -Keys @($sel.Key) -Undo -Label (T 'gui.undo') }
-        }),
-        (New-WNGuiButton (T 'glassware.review') -Icon 'E73E' -Accent -OnClick {
-            $sel = Get-WNGuiSelected $script:WNGui.TweakList.Rows
-            if (-not $sel.Count) { return }
-            $adv = @($sel | Where-Object { $_.Item.Level -eq 'Advanced' })
-            $msg = T 'gui.confirmApply' $sel.Count
-            if ($adv.Count) { $msg += "`n`n" + (T 'gui.advSelected' (($adv.Name) -join ', ')) }
-            if (Confirm-WNGui $msg -Rows $sel) { Invoke-WNGuiTweaks -Keys @($sel.Key) -Label (T 'gui.apply') }
         })
     )
     $p.OnShow = { param($p) if ($p.Shown -eq 1) { Set-WNGuiTweakLevel 'Recommended'; Update-WNGuiTweakStates } }
@@ -1742,16 +1774,7 @@ function Update-WNGuiHero {
     }
 }
 
-function Build-WNGuiGroup {
-    # A group of the rail: its tools as cards
-    param($p)
-    $g = $script:WNGui
-    $wrap = New-WNGuiPanel -Wrap
-    foreach ($pg in @($g.Pages.Values | Where-Object { $_.Section -eq $p.Section -and -not $_.Group -and $_.Id -ne 'about' })) {
-        [void]$wrap.Children.Add((New-WNGuiToolCard $pg))
-    }
-    $p.Body = New-WNGuiScroll $wrap
-}
+
 
 function Build-WNGuiHome {
     param($p)
@@ -1759,12 +1782,11 @@ function Build-WNGuiHome {
     $p.NoHeader = $true
     $tweaks = @($WN.Config.tweaks | Where-Object Type -ne 'Toggle')
     $rec = @($tweaks | Where-Object Level -eq 'Recommended')
-    $tools = @($g.Pages.Values | Where-Object { -not $_.Group -and $_.Id -notin 'home', 'about' })
 
     # Hero (WinUI 3 Gallery style): the version line and the name over the theme's art
     $hero = New-Object Windows.Controls.Border
     $hero.CornerRadius = 8
-    $hero.Height = 270
+    $hero.Height = 178
     $heroGrid = New-Object Windows.Controls.Grid
     $heroGrid.ClipToBounds = $true
     $mark = New-WNGuiImage 'Winnow_512.png' 300 0.2
@@ -1779,7 +1801,7 @@ function Build-WNGuiHome {
         (New-WNGuiText "WinNow $($WN.GuiVersion) - $($WN.GuiChannel)" -Size 13),
         $name,
         (New-WNGuiText (T 'tagline') -Size 14),
-        (New-WNGuiText "$(T 'gui.heroStats' $tweaks.Count @($WN.Config.apps).Count $tools.Count)  -  $(T 'brand.madeIn')" -Dim -Size 12 -Margin '0,6,0,0'))
+        (New-WNGuiText "$(T 'glassware.homeGuide')  -  $(T 'brand.madeIn')" -Dim -Size 12 -Margin '0,6,0,0'))
     $intro.VerticalAlignment = 'Top'
     $intro.Margin = '36,30,0,0'
     [void]$heroGrid.Children.Add($intro)
@@ -1802,10 +1824,9 @@ function Build-WNGuiHome {
         }),
         $news,
         (New-WNGuiStartCard 'E895' 'main.secMaintain' (T 'home.cardUpdate') (T 'home.cardUpdateText') { Start-WNGuiUpdateCheck -Show }),
-        (New-WNGuiStartCard 'E71B' 'main.secSystem' (T 'home.cardRepo') (T 'home.cardRepoText') { Start-Process $WN.Repo } -External))
-    $cards.Margin = '24,-92,0,0'
+        (New-WNGuiStartCard 'E8A5' 'main.secSystem' (T 'glassware.lastResult') (T 'glassware.lastResultHint') { if ($script:WNGui.LastTweakResults) { Show-WNGuiChangeReview -Message (T 'glassware.resultsIntro') -Results $script:WNGui.LastTweakResults } else { Show-WNGuiPage 'logs' } }))
+    $cards.Margin = '0,12,0,8'
 
-    $toolWrap = New-WNGuiPanel -Wrap -Children @($tools | ForEach-Object { New-WNGuiToolCard $_ })
 
     $g.HomeInfo = New-WNGuiPanel -Wrap
     $g.SysInfoListeners += {
@@ -1819,7 +1840,6 @@ function Build-WNGuiHome {
     }
     $p.Body = New-WNGuiScroll (New-WNGuiPanel -Orientation Vertical -Children @(
         $hero, $cards,
-        (New-WNGuiText (T 'gui.allTools') -Style Section), $toolWrap,
         (New-WNGuiText (T 'gui.thisPc') -Style Section), $g.HomeInfo))
     $p.OnShow = { param($p) if ($p.Shown -eq 1) { Update-WNGuiSysInfo } }
 }
@@ -2199,7 +2219,7 @@ function Show-WNGui {
     $ctl = @{}
     foreach ($n in 'UpdateBtn', 'UpdateIcon', 'UpdateText', 'ThemeBtn', 'LangEn', 'LangEs', 'ShortcutBtn', 'Logo', 'Avatar', 'VersionText', 'AdminText',
                    'SimToggle', 'SimBadge', 'ModeText', 'TerminalBtn', 'NavPanel', 'NavFooter', 'NavPane', 'SidebarColumn', 'SidebarBrand', 'NavToggle', 'SearchBox', 'Header', 'ActionsHost', 'PageTitle', 'PageSub',
-                   'ToolbarHost', 'BodyHost', 'LogToggle', 'Busy', 'StatusText', 'LogBox') { $ctl[$n] = $window.FindName($n) }
+                   'ToolbarHost', 'SectionTabs', 'BodyHost', 'LogToggle', 'Busy', 'StatusText', 'LogBox') { $ctl[$n] = $window.FindName($n) }
 
     $script:WNGui = @{
         Window = $window; Ctl = $ctl; Job = $null; Relaunch = $null
@@ -2308,7 +2328,7 @@ function Show-WNGui {
         # Started from a minimized console (mode choice, restarts), Windows hands the window that state too
         if ($this.WindowState -eq 'Minimized') { $this.WindowState = 'Normal' }
         [void]$this.Activate()
-        Show-WNGuiPage 'tweaks'
+        Show-WNGuiPage 'home'
         if ($script:WNGui.StartupCheck) { Start-WNGuiUpdateCheck -Startup }
         # People coming from an older version see what changed, once
         if (Test-WNGuiNewsDue) { Show-WNGuiNews }

@@ -263,9 +263,10 @@ function New-WNBackup {
         [switch]$Apps,
         [string[]]$Items = @()
     )
-    $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+    $stamp = Get-Date -Format 'yyyyMMdd_HHmmss_fff'
     $safe = ($Label -replace '[^A-Za-z0-9]+', '-').Trim('-')
-    $file = Join-Path (Get-WNBackupDir) "backup_${stamp}_$safe.json"
+    $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $file = Join-Path (Get-WNBackupDir) "backup_${stamp}_${safe}_$id.json"
     if ($WN.DryRun) { Write-WNStatus (T 'bk.dry' (Split-Path $file -Leaf)) Dry 'Backup'; return $file }
 
     $seen = @{}
@@ -318,12 +319,14 @@ function Start-WNChange {
         [switch]$Dns,
         [switch]$Apps,
         [string[]]$Items = @(),
-        [switch]$SkipRestorePoint
+        [switch]$SkipRestorePoint,
+        [ref]$BackupPath
     )
     if (-not (Test-WNCanChange)) { return $false }
     # App upgrades skip it: creating one takes minutes and winget changes nothing a restore point would undo
     if (-not $SkipRestorePoint -and -not (Confirm-WNRestorePoint)) { return $false }
     $file = New-WNBackup -Label $Label -Registry $Registry -Services $Services -Dns:$Dns -Apps:$Apps -Items $Items
+    if ($BackupPath -and -not $WN.DryRun) { $BackupPath.Value = $file }
     if (-not $file -and -not $WN.Yes) { return (Read-WNConfirm (T 'bk.continueWithout')) }
     return $true
 }
@@ -444,12 +447,33 @@ function Invoke-WNTweak {
     if (-not $Undo -and $Tweak.Appx) { Remove-WNAppx -Patterns @($Tweak.Appx) }
 }
 
+function Get-WNTweakBatchPlan {
+    param([object[]]$Tweaks, [hashtable]$CachedStates)
+    $lastByGroup = @{}
+    foreach ($tweak in $Tweaks) {
+        if ($tweak.Group) { $lastByGroup[$tweak.Group] = $tweak }
+    }
+    foreach ($tweak in $Tweaks) {
+        $status = 'Pending'
+        $detail = ''
+        if ($tweak.Group -and $lastByGroup[$tweak.Group] -ne $tweak) {
+            $status = 'Conflict'
+            $detail = $lastByGroup[$tweak.Group].Name
+        } elseif ($tweak.Type -ne 'Action') {
+            $state = if ($CachedStates) { $CachedStates[$tweak.Key] } else { Get-WNTweakState $tweak }
+            if ($state -eq 'Applied') { $status = 'AlreadyApplied' }
+        }
+        [pscustomobject]@{ Key = $tweak.Key; Name = $tweak.Name; Tweak = $tweak; Status = $status; Detail = $detail; BackupFile = $null }
+    }
+}
+
 function Invoke-WNTweakBatch {
-    param([Parameter(Mandatory)][object[]]$Tweaks, [switch]$Undo)
+    param([Parameter(Mandatory)][object[]]$Tweaks, [switch]$Undo, [switch]$PassThru)
 
     if (-not (Test-WNCanChange)) { return }
     $verb = if ($Undo) { T 'verb.undo' } else { T 'verb.apply' }
     $list = @($Tweaks)
+    $plan = @()
 
     if ($Undo) {
         $skipped = @($list | Where-Object { $_.Type -eq 'Action' -or (-not $_.Registry -and -not $_.Services -and -not $_.Undo) })
@@ -461,21 +485,35 @@ function Invoke-WNTweakBatch {
         foreach ($t in $notApplied) { Write-WNStatus (T 'tw.notApplied' $t.Name) Skip 'Tweaks' }
         $list = @($list | Where-Object { $notApplied -notcontains $_ })
     } else {
-        # Tweaks in the same Group write the same setting: keep only the last one selected
-        $grouped = $list | Where-Object { $_.Group } | Group-Object Group | Where-Object { $_.Count -gt 1 }
-        foreach ($g in $grouped) {
-            $keep = $g.Group[-1]
-            foreach ($drop in ($g.Group | Where-Object { $_ -ne $keep })) {
-                Write-WNStatus (T 'tw.conflict' $drop.Name $keep.Name $g.Name) Warn 'Tweaks'
-                $list = @($list | Where-Object { $_ -ne $drop })
+        $plan = @(Get-WNTweakBatchPlan -Tweaks $list)
+        foreach ($item in $plan) {
+            switch ($item.Status) {
+                'Conflict' { Write-WNStatus (T 'tw.conflict' $item.Name $item.Detail $item.Tweak.Group) Warn 'Tweaks' }
+                'AlreadyApplied' { Write-WNStatus (T 'tw.notAppliedPlan' $item.Name) Skip 'Tweaks' }
             }
         }
+        $list = @($plan | Where-Object Status -eq 'Pending' | ForEach-Object Tweak)
     }
-    if ($list.Count -eq 0) { Write-WNStatus (T 'tw.nothing') Info; return }
+    if ($list.Count -eq 0) {
+        Write-WNStatus (T 'tw.nothing') Info
+        if ($PassThru) { $plan }
+        return
+    }
 
     $regs = @($list | ForEach-Object { $_.Registry } | Where-Object { $_ })
     $svcs = @($list | ForEach-Object { $_.Services } | Where-Object { $_ } | ForEach-Object Name)
-    if (-not (Start-WNChange -Label $(if ($Undo) { 'undo tweaks' } else { 'apply tweaks' }) -Registry $regs -Services $svcs -Items @($list.Key))) { Write-WNStatus (T 'common.cancelled') Warn; return }
+    $backupPath = $null
+    $canRestore = $regs.Count -or $svcs.Count
+    if (-not (Start-WNChange -Label $(if ($Undo) { 'undo tweaks' } else { 'apply tweaks' }) -Registry $regs -Services $svcs -Items @($list.Key) -BackupPath ([ref]$backupPath))) {
+        Write-WNStatus (T 'common.cancelled') Warn
+        if ($PassThru) {
+            foreach ($item in $plan) {
+                if ($item.Status -eq 'Pending') { $item.Status = 'Cancelled' }
+                $item
+            }
+        }
+        return
+    }
 
     Write-Host ''
     Write-WNStatus (T 'tw.batchStart' $verb $list.Count $(if ($WN.DryRun) { T 'title.sim' } else { '' })) Step 'Tweaks'
@@ -493,6 +531,11 @@ function Invoke-WNTweakBatch {
         }
         $ok = ($WN.ErrorCount -eq $before)
         $results += [pscustomobject]@{ Name = $t.Name; Ok = $ok }
+        if ($PassThru -and -not $Undo) {
+            $item = $plan | Where-Object Key -eq $t.Key | Select-Object -First 1
+            if ($canRestore -and $backupPath) { $item.BackupFile = $backupPath }
+            $item.Status = if (-not $ok) { 'Failed' } elseif ($WN.DryRun) { 'Simulated' } else { 'Applied' }
+        }
         if ($ok) { Write-WNStatus (T 'tw.done' $verb $t.Name) Ok 'Tweaks' } else { Write-WNStatus (T 'tw.doneErrors' $verb $t.Name) Warn 'Tweaks' }
     }
 
@@ -508,5 +551,6 @@ function Invoke-WNTweakBatch {
     if ($restart -contains 'Reboot') { Write-Host ('  ' + (T 'tw.reboot')) -ForegroundColor Yellow }
     Write-Host ('  ' + (T 'common.log' $WN.LogFile)) -ForegroundColor DarkGray
     Write-WNLog "$verb batch complete: $okCount/$($results.Count) ok" -Component 'Tweaks'
+    if ($PassThru) { $plan }
 }
 #endregion

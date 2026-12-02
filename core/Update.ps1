@@ -23,10 +23,13 @@ function Test-WNReleaseSignature {
 function ConvertTo-WNVersion {
     param([string]$Text)
     $label = "$Text".Trim() -replace '^[vV]', ''
+    if ($label -match '^1\.8([A-D])$') {
+        $patch = 'ABCD'.IndexOf($matches[1].ToUpperInvariant())
+        return [version]::new(1, 8, $patch, 1)
+    }
     if ($label -match '^1\.7\.([468])A$') { return [version]::new(1, 7, [int]$matches[1], 1) }
-    if ($label -match '^1\.8([A-D])$') { return [version]::new(1, 8, 'ABCD'.IndexOf($matches[1].ToUpperInvariant()), 1) }
-    $v = $null
-    if ([version]::TryParse($label, [ref]$v)) { return $v }
+    $numeric = $null
+    if ([version]::TryParse($label, [ref]$numeric)) { return $numeric }
     return $null
 }
 
@@ -74,7 +77,7 @@ function Get-WNUpdateInfo {
         }
         return [pscustomobject]@{
             Newer   = $newer
-            Version = if ($latest -eq [version]'1.7.4.1') { '1.7.4A' } else { "$latest" }
+            Version = if ($latest -eq [version]'1.7.6.1') { '1.7.6A' } else { $rel.tag_name -replace '^[vV]', '' }
             Tag     = $rel.tag_name
             Url     = $rel.html_url
             Zip     = ($rel.assets | Where-Object { $_.name -eq 'Winnow.zip' } | Select-Object -First 1).browser_download_url

@@ -6,7 +6,7 @@
 
 <br />
 
-[![Ejecutar WinNow](https://img.shields.io/badge/Ejecutar%20WinNow-1.7.4A%20Glassware%20Polish-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#ejecútalo)
+[![Ejecutar WinNow](https://img.shields.io/badge/Ejecutar%20WinNow-1.7.6A%20Adjustment%20Review-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#ejecútalo)
 
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-123A5C)
 ![PowerShell 5.1 | 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-123A5C)
@@ -54,15 +54,15 @@ Una línea en PowerShell lo ejecuta desde GitHub. Registros y backups viven en u
 
 ## Capturas
 
-**1.7.4A Glassware Polish** adapta Ajustes a ventanas estrechas y muestra cuántos cambios seleccionados oculta el filtro. Puedes quitar cada ajuste directamente desde el resumen. Launch.bat admite los argumentos de PowerShell, incluido -DryRun.
+**1.7.6A Adjustment Review** muestra la lista de ajustes pendientes, los que ya se aplicaron y los que se excluyen por conflicto. La simulación usa el mismo plan y el registro muestra el resultado de cada ajuste.
 
 El indicador de selección se desliza por el menú lateral y las pestañas. Las páginas entran en horizontal y los interruptores se comprimen brevemente al cambiar de estado. Las animaciones siguen la configuración de Windows.
 
-La app abre en **Ajustes**. La barra izquierda queda visible y puede contraerse. La tabla muestra categoría y riesgo. El panel derecho reúne la selección y ofrece **Simular cambios**. **Revisar cambios** muestra los efectos y permite elegir un punto de restauración cuando está disponible.
+La app abre en **Inicio**. Abre **Ajustes** para revisar los cambios. La barra izquierda queda visible y puede contraerse. La tabla muestra categoría y riesgo. El panel derecho reúne la selección y ofrece **Simular cambios**. **Revisar cambios** muestra los efectos y permite elegir un punto de restauración cuando está disponible.
 
-![Ajustes de Glassware](screenshots/es/glassware-ajustes.png)
+![Ajustes de Glassware](screenshots/en/glassware-176a-adjustments.png)
 
-[Diálogo de revisión](screenshots/es/glassware-revision.png)
+[Diálogo de revisión](screenshots/en/glassware-176a-review.png)
 
 
 <div align="center">
