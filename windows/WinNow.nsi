@@ -14,10 +14,10 @@ InstallDirRegKey HKLM "${APP_UNINSTALL_KEY}" "InstallLocation"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "1.7.6.2"
+VIProductVersion "1.7.6.3"
 VIAddVersionKey /LANG=1033 "CompanyName" "Eperez98"
 VIAddVersionKey /LANG=1033 "FileDescription" "WinNow 1.7.6B Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.7.6.2"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.7.6.3"
 VIAddVersionKey /LANG=1033 "ProductName" "WinNow"
 VIAddVersionKey /LANG=1033 "ProductVersion" "1.7.6B"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Eperez98"

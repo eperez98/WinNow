@@ -1,4 +1,4 @@
-function Get-WNWslExecutable {
+﻿function Get-WNWslExecutable {
     $system = if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { 'Sysnative' } else { 'System32' }
     $exe = Join-Path $env:SystemRoot "$system\wsl.exe"
     if (Test-Path -LiteralPath $exe -PathType Leaf) { $exe }
@@ -84,7 +84,7 @@ exec "${SHELL:-/bin/sh}" -l
     $parameters = switch ($Action) {
         Status { '--status' }
         Online { '--list', '--online' }
-        InstallWsl { '--install', '--no-distribution' }
+        InstallWsl { '--install' }
         InstallDistro { '--install', '--distribution', $Distribution, '--no-launch' }
         Open { '--distribution', $Distribution, '--cd', '~' }
         QuickUpdate { '--distribution', $Distribution, '--cd', '~', '--exec', 'sh', '-c', $update }
@@ -220,6 +220,12 @@ function Test-WNWslPackageInstalled {
     return ($installed -or [bool](Get-AppxPackage -AllUsers -Name 'MicrosoftCorporationII.WindowsSubsystemForLinux' -ErrorAction Stop))
 }
 
+function Write-WNWslRemovalStep {
+    param([Collections.Generic.List[string]]$Output, [string]$Message, [switch]$Stream)
+    $Output.Add($Message)
+    if ($Stream) { Write-Host $Message }
+}
+
 function Invoke-WNWslRemoval {
     param([ValidateSet('UninstallWsl','RemoveDistro')][string]$Action, [string]$Distribution, [switch]$Stream)
     if ($WN.DryRun) {
@@ -230,16 +236,29 @@ function Invoke-WNWslRemoval {
         if (-not $Distribution -or $Distribution -notin @(Get-WNWslInstalled | ForEach-Object Name)) {
             return [pscustomobject]@{ Code = -1; Text = (T 'wsl.chooseInstalled') }
         }
-        return (Read-WNWslCommand -Parameters @('--unregister', $Distribution) -TimeoutSeconds 600 -Stream:$Stream)
+        $report = Read-WNWslCommand -Parameters @('--unregister', $Distribution) -TimeoutSeconds 600 -Stream:$Stream
+        if ($report.Code -eq 0) {
+            $summary = if ($Distribution -in @(Get-WNWslInstalled | ForEach-Object Name)) {
+                $report.Code = -1
+                T 'wsl.distroStillRegistered' $Distribution
+            } else { T 'wsl.distroRemoved' $Distribution }
+            $report.Text = ($report.Text, $summary -join [Environment]::NewLine).Trim()
+        }
+        return $report
     }
 
     $output = [Collections.Generic.List[string]]::new()
     $restart = $false
     try {
+        Write-WNWslRemovalStep $output (T 'wsl.checkingPackage') -Stream:$Stream
         if (Test-WNWslPackageInstalled) {
+            Write-WNWslRemovalStep $output (T 'wsl.removingPackage') -Stream:$Stream
             $report = Read-WNWslCommand -Parameters @('--uninstall') -TimeoutSeconds 600 -Stream:$Stream
             if ($report.Text) { $output.Add($report.Text) }
-            if ($report.Code -notin 0,1,1641,3010) { return $report }
+            if ($report.Code -notin 0,1,1641,3010) {
+                $report.Text = $output -join [Environment]::NewLine
+                return $report
+            }
             $restart = $report.Code -in 1641,3010
             if (-not $restart) {
                 for ($attempt = 0; $attempt -lt 10 -and (Test-WNWslPackageInstalled); $attempt++) {
@@ -249,18 +268,32 @@ function Invoke-WNWslRemoval {
                     $output.Add((T 'wsl.uninstallStillInstalled'))
                     return [pscustomobject]@{ Code = -1; Text = ($output -join [Environment]::NewLine) }
                 }
+                Write-WNWslRemovalStep $output (T 'wsl.packageRemoved') -Stream:$Stream
             }
+        } else {
+            Write-WNWslRemovalStep $output (T 'wsl.packageAbsent') -Stream:$Stream
         }
         $feature = 'Microsoft-Windows-Subsystem-Linux'
         $state = (Get-WindowsOptionalFeature -Online -FeatureName $feature -ErrorAction Stop).State
         if ($state -in 'Enabled','EnablePending') {
-            $step = T 'wsl.disablingFeature'
-            $output.Add($step)
-            if ($Stream) { Write-Host $step }
+            Write-WNWslRemovalStep $output (T 'wsl.disablingFeature') -Stream:$Stream
             $result = Disable-WindowsOptionalFeature -Online -FeatureName $feature -NoRestart -ErrorAction Stop
             if ($result.RestartNeeded) { $restart = $true }
         } elseif ($state -eq 'DisablePending') { $restart = $true }
-        return [pscustomobject]@{ Code = $(if ($restart) { 3010 } else { 0 }); Text = ($output -join [Environment]::NewLine) }
+        if ($restart) {
+            $output.Add((T 'wsl.restart'))
+            return [pscustomobject]@{ Code = 3010; Text = ($output -join [Environment]::NewLine) }
+        }
+
+        Write-WNWslRemovalStep $output (T 'wsl.verifyingRemoval') -Stream:$Stream
+        $status = Get-WNWslStatus
+        if ($status.State -ne 'Missing') {
+            $output.Add((T 'wsl.removalUnverified'))
+            if ($status.Details) { $output.Add($status.Details) }
+            return [pscustomobject]@{ Code = -1; Text = ($output -join [Environment]::NewLine) }
+        }
+        $output.Add((T 'wsl.platformAbsent'))
+        return [pscustomobject]@{ Code = 0; Text = ($output -join [Environment]::NewLine) }
     } catch {
         $output.Add($_.Exception.Message)
         return [pscustomobject]@{ Code = -1; Text = ($output -join [Environment]::NewLine) }
@@ -286,7 +319,11 @@ function Get-WNWslStatus {
     $status = Read-WNWslCommand -Parameters @('--status')
     $number = ''
     if ($version.Code -eq 0 -and $version.Text -match '(?im)^[^\r\n]*\bWSL\b[^\r\n]*?[:：]\s*(\d+(?:\.\d+)+)') { $number = $matches[1] }
-    $state = if ($number -or $status.Code -eq 0) { 'Installed' } elseif ($status.Text -match 'WSL_E_WSL_NOT_INSTALLED|WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED|0x8007019e') { 'Missing' } else { 'Unknown' }
+    # The Windows launcher returns 50 from --status and 1 from --version when WSL is absent.
+    $state = if ($number -or $status.Code -eq 0) { 'Installed' }
+        elseif (($status.Code -eq 50 -and $version.Code -eq 1) -or
+            $status.Text -match 'WSL_E_WSL_NOT_INSTALLED|WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED|0x8007019e') { 'Missing' }
+        else { 'Unknown' }
     [pscustomobject]@{ State = $state; Version = $number; Details = $status.Text }
 }
 
@@ -317,6 +354,8 @@ function Invoke-WNGuiWslRefresh {
     $g.WslMessages[$Tab].Text = T 'wsl.checking'
     switch ($Tab) {
         Status {
+            $g.WslVersion.Text = ''
+            $g.WslStatusDetails.Text = ''
             Start-WNGuiJob -Label (T 'wsl.tabStatus') -OnOutput {} -Script { Get-WNWslStatus }.ToString() -OnDone {
                 param($result)
                 $g = $script:WNGui
@@ -324,7 +363,7 @@ function Invoke-WNGuiWslRefresh {
                 $s = $result | Select-Object -First 1
                 if (-not $s) { $g.WslMessages.Status.Text = T 'wsl.stateUnknown'; return }
                 $g.WslMessages.Status.Text = T "wsl.state$($s.State)"
-                $g.WslVersion.Text = if ($s.Version) { T 'wsl.versionValue' $s.Version } else { T 'wsl.versionUnknown' }
+                $g.WslVersion.Text = if ($s.Version) { T 'wsl.versionValue' $s.Version } elseif ($s.State -ne 'Missing') { T 'wsl.versionUnknown' } else { '' }
                 $g.WslStatusDetails.Text = $s.Details
                 $g.WslInstallButton.Visibility = if ($s.State -eq 'Installed') { 'Collapsed' } else { 'Visible' }
                 $g.WslUpdateButton.Visibility = if ($s.State -eq 'Missing') { 'Collapsed' } else { 'Visible' }
@@ -468,6 +507,8 @@ function Start-WNGuiWslOperation {
     $g.WslProgressBar.Visibility = 'Visible'
     $g.WslProgressTitle.Text = $label
     $g.WslOutput.Clear()
+    $step = if ($Action -eq 'InstallWsl' -and -not $WN.DryRun) { T 'wsl.executingInstall' } else { T 'wsl.operationStarted' $label }
+    Add-WNGuiWslOutput ($step + [Environment]::NewLine)
     $g.WslProgress.BringIntoView()
     Start-WNGuiJob -Label $label -Arguments @($Action,$Distro,$WN.DryRun) -NoRp $true -OnOutput { param($line) Add-WNGuiWslOutput $line } -Script {
         param($action,$name,$dry)
@@ -476,7 +517,7 @@ function Start-WNGuiWslOperation {
         if ($dry) { return [pscustomobject]@{ Code = 0; Text = (T 'wsl.sim' (T "wsl.action$action") $name); Simulated = $true } }
         if (-not (Test-WNCanChange)) { return [pscustomobject]@{ Code = -1; Text = (T 'wsl.admin') } }
         $parameters = switch ($action) {
-            InstallWsl { '--install','--no-distribution' }
+            InstallWsl { '--install' }
             UpdateWsl { '--update' }
             Shutdown { '--shutdown' }
             InstallDistro { '--install','--distribution',$name,'--no-launch' }
@@ -495,11 +536,15 @@ function Start-WNGuiWslOperation {
         $g = $script:WNGui
         $r = $result | Select-Object -First 1
         $g.WslProgressBar.Visibility = 'Collapsed'
-        $g.WslProgressTitle.Text = if ($r -and $r.Simulated) { T 'title.sim' }
+        $operation = $g.WslProgressTitle.Text
+        $summary = if ($r -and $r.Simulated) { T 'title.sim' }
             elseif ($r -and $r.Code -in 1641,3010) { T 'wsl.restart' }
             elseif ($r -and $r.Code -eq 0) { T 'wsl.completed' }
-            else { T 'wsl.failed' $g.WslProgressTitle.Text $r.Code }
+            elseif ($r) { T 'wsl.failed' $operation $r.Code }
+            else { T 'wsl.noResult' }
+        $g.WslProgressTitle.Text = "$operation — $summary"
         if ($r.Text) { $g.WslOutput.Clear(); Add-WNGuiWslOutput $r.Text }
+        else { Add-WNGuiWslOutput ([Environment]::NewLine + $summary) }
         if ($g.Current -eq 'wsl' -and $g.WslTab -in 'Status','Distros' -and $r -and -not $r.Simulated) {
             Invoke-WNGuiWslRefresh $g.WslTab
         }

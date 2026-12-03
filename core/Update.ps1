@@ -5,19 +5,70 @@ $script:WNRepoSlug = 'eperez98/WinNow'
 
 $script:WNReleaseKey = '<RSAKeyValue><Modulus>udlHLkTDN4uSXsc8Cl9WnIZKlUC1FnCqrrzKLn/2NU3islEa16Ap7SmL4KQiOoMIRYOQ6cqUpFzLtjtJTLzzEjQv0/6uomyH/Cb94KBUOkb5Q4yB8L5Un3Y0bjY32yaV+RTyGNwCpkXbdRaW/HKw+h7q8ur5lQEap/wYxBp0H59ncGdTgx4SWcMo73BQY2p+ngk0PSFv/Z0ZidcCyhFox1896oXdR8/SvFKItvfErAMpWf/tBp3XDpbiFfW60p0NDCUWgJkDXlnDgy9y7MgrQAk0W8tT5zxgLES/MirW3EwUz4+hNaPOzb0DCtrzEke+YOlnUZYY7VZsqGydD/gexVWw+fA6bE1upX/pZeNqrsNN9+vOZ4OQ5ak3AuifLTCvktOB+o6wZtup5AbWJiEQEhtZdO/77mEPosUB2XDoJcMtaVX0x0xL8mN+cj0yYwSyj+EusEADDVoPVFF3SeLnsSjG70byyxBR+sFtvITaQ5KTTBOJYXftmEiyp8bz4Bj1</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
 
-function Test-WNReleaseSignature {
-    param([string]$File, [string]$SigFile, [string]$Key)
+function Test-WNSignedContent {
+    param([byte[]]$Bytes, [string]$Signature, [string]$Key)
     $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
     try {
         $rsa.PersistKeyInCsp = $false
         $rsa.FromXmlString($Key)
-        $signature = [Convert]::FromBase64String((Get-Content -LiteralPath $SigFile -Raw -ErrorAction Stop).Trim())
-        return $rsa.VerifyData([IO.File]::ReadAllBytes($File), 'SHA256', $signature)
+        return $rsa.VerifyData($Bytes, 'SHA256', [Convert]::FromBase64String($Signature.Trim()))
     } catch {
         return $false
     } finally {
         $rsa.Dispose()
     }
+}
+
+function Test-WNReleaseSignature {
+    param([string]$File, [string]$SigFile, [string]$Key)
+    try {
+        return (Test-WNSignedContent ([IO.File]::ReadAllBytes($File)) (Get-Content -LiteralPath $SigFile -Raw -ErrorAction Stop) $Key)
+    } catch { return $false }
+}
+
+function Get-WNBuildFingerprint {
+    param([string]$Root)
+    $path = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $files = foreach ($name in 'Launch.bat','Winnow.ps1','Winnow_icon.png') {
+        Get-Item -LiteralPath (Join-Path $path $name) -ErrorAction Stop
+    }
+    foreach ($name in 'core','modules','gui','config','LOGO') {
+        $files += Get-ChildItem -LiteralPath (Join-Path $path $name) -File -Recurse -ErrorAction Stop
+    }
+    $lines = [string[]]@(foreach ($file in $files) {
+        $relative = $file.FullName.Substring($path.Length + 1).Replace('\', '/')
+        '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName).Hash, $relative
+    })
+    [Array]::Sort($lines, [StringComparer]::Ordinal)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join [char]10)))).Replace('-', '')
+    } finally { $sha.Dispose() }
+}
+
+function Get-WNReleaseManifest {
+    param($Release, [hashtable]$Headers, [int]$TimeoutSec)
+    $tag = [string]$Release.tag_name
+    if ($tag -notmatch '^[vV]?[0-9.]+[A-D]?$') { return }
+    $base = "https://github.com/$script:WNRepoSlug/releases/download/$tag"
+    $manifestAsset = $Release.assets | Where-Object { $_.name -ceq 'WinNow.build.json' -and $_.state -eq 'uploaded' } | Select-Object -First 1
+    $signatureAsset = $Release.assets | Where-Object { $_.name -ceq 'WinNow.build.json.sig' -and $_.state -eq 'uploaded' } | Select-Object -First 1
+    if (-not $manifestAsset -and -not $signatureAsset) { return }
+    if ($manifestAsset.browser_download_url -ine "$base/WinNow.build.json" -or $signatureAsset.browser_download_url -ine "$base/WinNow.build.json.sig") {
+        throw (T 'au.badSig')
+    }
+    if ($manifestAsset.size -gt 4096 -or $signatureAsset.size -gt 1024) { throw (T 'au.badSig') }
+
+    $json = (Invoke-WebRequest -Uri "$base/WinNow.build.json" -Headers $Headers -TimeoutSec $TimeoutSec -UseBasicParsing -ErrorAction Stop).Content
+    $sig = (Invoke-WebRequest -Uri "$base/WinNow.build.json.sig" -Headers $Headers -TimeoutSec $TimeoutSec -UseBasicParsing -ErrorAction Stop).Content
+    $bytes = if ($json -is [byte[]]) { $json } else { [Text.Encoding]::UTF8.GetBytes([string]$json) }
+    if ($sig -is [byte[]]) { $sig = [Text.Encoding]::ASCII.GetString($sig) }
+    if (-not (Test-WNSignedContent $bytes $sig $script:WNReleaseKey)) { throw (T 'au.badSig') }
+    $manifest = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -ErrorAction Stop
+    if ($manifest.Tag -cne $tag -or $manifest.ContentHash -notmatch '^[0-9a-fA-F]{64}$' -or $manifest.ZipHash -notmatch '^[0-9a-fA-F]{64}$') {
+        throw (T 'au.badSig')
+    }
+    return $manifest
 }
 
 function ConvertTo-WNVersion {
@@ -106,6 +157,7 @@ function Save-WNInstallerUpdate {
         Invoke-WebRequest -Uri $Update.Setup -OutFile $setup -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
         Invoke-WebRequest -Uri $Update.Sig -OutFile "$setup.sig" -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
         if (-not (Test-WNReleaseSignature $setup "$setup.sig" $script:WNReleaseKey)) { throw (T 'au.badSig') }
+        if ($Update.Sha256 -and (Get-FileHash -LiteralPath $setup).Hash -ne $Update.Sha256) { throw (T 'au.packageChanged') }
         [pscustomobject]@{ Path = $stage; Hashes = (Get-WNTreeHashes $stage) }
     } catch {
         Remove-WNInstallerStage $stage $WN.DataDir
@@ -121,6 +173,7 @@ function Start-WNInstallerUpdate {
     try {
         $setup = Join-Path $stage.Path 'setup.exe'
         if (-not (Test-WNReleaseSignature $setup "$setup.sig" $script:WNReleaseKey)) { throw (T 'au.badSig') }
+        if ($Update.Sha256 -and (Get-FileHash -LiteralPath $setup).Hash -ne $Update.Sha256) { throw (T 'au.packageChanged') }
         $helper = Join-Path $WN.Root 'core\installer\Apply-WNInstallerUpdate.ps1'
         $mode = if ($WN.Gui) { 'GUI' } else { 'Terminal' }
         $lang = if ($WN.Lang -eq 'es') { 'es' } else { 'en' }
@@ -156,8 +209,19 @@ function Get-WNUpdateInfo {
         }
         $latest = ConvertTo-WNVersion $rel.tag_name
         # The package carries both editions; it is as new as the newer of the two labels
-        $current = @((ConvertTo-WNVersion $WN.Version), (ConvertTo-WNVersion $WN.GuiVersion)) | Sort-Object -Descending | Select-Object -First 1
-        $newer = [bool]($latest -and $current -and $latest -gt $current)
+        $current = @((ConvertTo-WNVersion $WN.BuildVersion), (ConvertTo-WNVersion $WN.Version), (ConvertTo-WNVersion $WN.GuiVersion)) |
+            Sort-Object -Descending | Select-Object -First 1
+        $display = if ($latest -and $latest.Major -eq 1 -and $latest.Minor -eq 7 -and $latest.Build -eq 6 -and $latest.Revision -ge 2) { '1.7.6B' }
+            elseif ($latest -eq [version]'1.7.6.1') { '1.7.6A' }
+            elseif ($installer) { $installer.Label }
+            else { $rel.tag_name -replace '^[vV]', '' }
+        $manifest = if ($latest -and $current -and $latest -ge $current) {
+            Get-WNReleaseManifest -Release $rel -Headers $headers -TimeoutSec $TimeoutSec
+        }
+        $hash = if ($installer) { $manifest.SetupHash } else { $manifest.ZipHash }
+        if ($manifest -and $hash -notmatch '^[0-9a-fA-F]{64}$') { throw (T 'au.badSig') }
+        $changedBuild = $latest -eq $current -and $manifest -and (Get-WNBuildFingerprint $WN.Root) -ne $manifest.ContentHash
+        $newer = [bool]($latest -and $current -and ($latest -gt $current -or $changedBuild))
         Write-WNLog "Update check: latest $($rel.tag_name), installed $($WN.Version), newer=$newer" -Component 'Update'
         $notes = @()
         if ($newer) {
@@ -167,6 +231,7 @@ function Get-WNUpdateInfo {
             } catch { }
             # Older tags may not have a CHANGELOG; the release text is the fallback
             if (-not $notes.Count) { $notes = @("$($rel.body)" -split "`r?`n" | Where-Object { $_ -notmatch '^\s*!\[' }) }
+            if ($display -eq $WN.Version) { $notes = @(T 'au.sameBuild' $display) + @('') + $notes }
         }
         $zipAsset = $null
         if ($installer) {
@@ -177,7 +242,9 @@ function Get-WNUpdateInfo {
         }
         return [pscustomobject]@{
             Newer   = $newer
-            Version = if ($latest -eq [version]'1.7.6.2') { '1.7.6B' } elseif ($installer) { $installer.Label } elseif ($latest -eq [version]'1.7.6.1') { '1.7.6A' } else { $rel.tag_name -replace '^[vV]', '' }
+            Version = $display
+            Identity = if ($manifest) { "$($rel.tag_name)/$($manifest.ContentHash)" } else { $display }
+            Sha256 = $hash
             Tag     = $rel.tag_name
             Url     = $rel.html_url
             Setup   = $installer.Setup
@@ -215,6 +282,7 @@ function Save-WNUpdate {
         Invoke-WebRequest -Uri $Update.Zip -OutFile $zip -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
         Invoke-WebRequest -Uri $Update.Sig -OutFile "$zip.sig" -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
         if (-not (Test-WNReleaseSignature $zip "$zip.sig" $script:WNReleaseKey)) { throw (T 'au.badSig') }
+        if ($Update.Sha256 -and (Get-FileHash -LiteralPath $zip).Hash -ne $Update.Sha256) { throw (T 'au.packageChanged') }
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp -ErrorAction Stop
         if (-not (Test-Path -LiteralPath (Join-Path $tmp 'Winnow.ps1') -PathType Leaf)) { throw 'Winnow.ps1 is missing from the package' }
         Get-ChildItem $tmp -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
@@ -327,7 +395,7 @@ function Show-WNUpdatePrompt {
     }
     switch ($choice) {
         '1' { $ok = Install-WNUpdate $Update; if (-not $ok) { Wait-WNKey }; return $ok }
-        '3' { Save-WNSetting (Get-WNSkipUpdateKey) $Update.Version; Write-WNStatus (T 'au.skipped' $Update.Version) Info 'Update'; Wait-WNKey }
+        '3' { Save-WNSetting (Get-WNSkipUpdateKey) $Update.Identity; Write-WNStatus (T 'au.skipped' $Update.Version) Info 'Update'; Wait-WNKey }
     }
     return $false
 }
@@ -341,7 +409,7 @@ function Invoke-WNUpdateCheck {
     $u = Get-WNUpdateInfo
     if (-not $u) { if ($Manual) { Write-WNStatus (T 'au.offline') Warn 'Update'; Wait-WNKey }; return $false }
     if (-not $u.Newer) { if ($Manual) { Write-WNStatus (T 'au.upToDate' $WN.Version) Ok 'Update'; Wait-WNKey }; return $false }
-    if (-not $Manual -and (Get-WNSettings).(Get-WNSkipUpdateKey) -eq $u.Version) { return $false }
+    if (-not $Manual -and (Get-WNSettings).(Get-WNSkipUpdateKey) -eq $u.Identity) { return $false }
     return (Show-WNUpdatePrompt $u)
 }
 

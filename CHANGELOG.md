@@ -32,6 +32,11 @@ All notable changes to WinNow are listed here. The format follows
 - Adopted the explicit, signed release packaging from 1.7.8A. The Rust and NSIS installer uses its existing separate update channel and includes new welcome artwork.
 - What's New includes illustrated slides for Update Apps, WSL and the PowerShell shortcut dialog in English and Spanish.
 
+### Fixed
+
+- Detect same-version updates using a signed fingerprint of the application files. Skipping a build applies only to that release and fingerprint.
+- WSL Status executes `wsl --install` with the default distribution and shows progress and verification when the uninstall command is silent.
+
 ## [1.7.6A] - 2026-12-02 - Adjustment Review
 
 ### Added

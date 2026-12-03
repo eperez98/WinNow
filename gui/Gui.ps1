@@ -2113,7 +2113,7 @@ function Start-WNGuiUpdateCheck {
         if (-not $u) { Set-WNGuiUpdateState 'Offline'; if ($g.UpdShow) { Show-WNGuiUpdatePanel 'offline' }; return }
         if (-not $u.Newer) { Set-WNGuiUpdateState 'None'; if ($g.UpdShow) { Show-WNGuiUpdatePanel 'none' }; return }
         Set-WNGuiUpdateState 'Available' $u
-        if ($g.UpdShow -or ($g.AutoOffer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Version)) { Show-WNGuiUpdatePanel 'available' }
+        if ($g.UpdShow -or ($g.AutoOffer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Identity)) { Show-WNGuiUpdatePanel 'available' }
     }
 }
 
@@ -2221,7 +2221,7 @@ function Show-WNGuiUpdatePanel {
         'available' {
             & $btn 'upd2.update' { Start-WNGuiUpdateDownload } -Accent
             & $btn 'upd2.notNow' { Hide-WNGuiUpdatePanel }
-            & $btn 'upd2.skip' { Save-WNSetting (Get-WNSkipUpdateKey) $script:WNGui.Update.Version; Hide-WNGuiUpdatePanel }
+            & $btn 'upd2.skip' { Save-WNSetting (Get-WNSkipUpdateKey) $script:WNGui.Update.Identity; Hide-WNGuiUpdatePanel }
         }
         'ready' {
             & $btn 'upd2.restartNow' { Start-WNGuiUpdateInstall } -Accent

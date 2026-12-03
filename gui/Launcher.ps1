@@ -293,7 +293,7 @@ function Receive-WNLauncherUpdate {
     $l.Check.PS.Dispose()
     $l.Check = $null
     $l.Checked = [bool]$u
-    if ($u -and $u.Newer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Version) {
+    if ($u -and $u.Newer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Identity) {
         $l.Update = $u
         $c = $l.Ctl
         $c.Keys.Visibility = 'Collapsed'
