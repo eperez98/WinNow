@@ -173,6 +173,7 @@ $script:WNLauncherXaml = @'
 
 $script:WNLauncherThemes = @{
     Dark  = @{ BG = '#FF111D2B'; CARD = '#FF263447'; LINE = '#FF445C78'; FG = '#FFF4F7FC'; DIM = '#FFBECCDF'; ACCENT = '#FF205DC0'; TINT = '#70456890' }
+    Linux = @{ BG = '#FF17231F'; CARD = '#FF22372F'; LINE = '#FF3B6555'; FG = '#FFF0FAF4'; DIM = '#FFAFC9BC'; ACCENT = '#FF26846B'; TINT = '#70336A55' }
     Navidad = @{ BG = '#FF101F1C'; CARD = '#FF263B34'; LINE = '#FF806D4B'; FG = '#FFFCF8EF'; DIM = '#FFD7DDCD'; ACCENT = '#FFA62D46'; TINT = '#70705A39' }
     Light = @{ BG = '#FFF0F2F7'; CARD = '#FFFBFAF8'; LINE = '#FFCBD6E6'; FG = '#FF152137'; DIM = '#FF495970'; ACCENT = '#FF1556BF'; TINT = '#FFD8E6FA' }
 }
@@ -292,7 +293,7 @@ function Receive-WNLauncherUpdate {
     $l.Check.PS.Dispose()
     $l.Check = $null
     $l.Checked = [bool]$u
-    if ($u -and $u.Newer -and (Get-WNSettings).SkipVersion -ne $u.Version) {
+    if ($u -and $u.Newer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Version) {
         $l.Update = $u
         $c = $l.Ctl
         $c.Keys.Visibility = 'Collapsed'
@@ -351,7 +352,7 @@ function Show-WNLauncher {
     }
 
     # Logo made for this background, read into memory so the updater can always replace the file
-    $file = Join-Path $WN.Root $(switch ($themeName) { 'Light' { 'LOGO\Winnow_128_light.png' } 'Navidad' { 'LOGO\Winnow_128_navidad.png' } default { 'LOGO\Winnow_128.png' } })
+    $file = Join-Path $WN.Root $(switch ($themeName) { 'Light' { 'LOGO\Winnow_128_light.png' } 'Navidad' { 'LOGO\Winnow_128_navidad.png' } 'Linux' { 'LOGO\WSL\tux.png' } default { 'LOGO\Winnow_128.png' } })
     if (Test-Path -LiteralPath $file) {
         $bmp = New-Object Windows.Media.Imaging.BitmapImage
         $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = New-Object Uri $file; $bmp.EndInit(); $bmp.Freeze()

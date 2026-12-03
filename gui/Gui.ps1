@@ -1,4 +1,4 @@
-# gui/Gui.ps1
+﻿# gui/Gui.ps1
 # Graphical interface with every module of the terminal edition: a translucent,
 # flat layout in light and dark (acrylic backdrop on Windows 11, iOS-style cards), with a sidebar,
 # a search bar and, on the home page, a banner and a tile for each tool.
@@ -72,7 +72,7 @@ $script:WNGuiThemes = @{
     }
 
 }
-$script:WNGuiThemeNames = @('Light', 'Dark', 'Navidad')
+$script:WNGuiThemeNames = @('Light', 'Dark', 'Navidad', 'Linux')
 # Tool icon colours per sidebar group (diagonal gradients, like app icons)
 $script:WNGuiArt = @{
     'main.secOptimize' = @('#FFFF9F0A', '#FFFF6B00')
@@ -141,19 +141,19 @@ function Set-WNGuiBusy {
 
 function Start-WNGuiJob {
     # Runs $Script in the worker runspace. Write-Host output streams into the log; $OnDone gets the output.
-    param([Parameter(Mandatory)][string]$Label, [Parameter(Mandatory)][string]$Script, [object[]]$Arguments = @(), [scriptblock]$OnDone, $NoRp)
+    param([Parameter(Mandatory)][string]$Label, [Parameter(Mandatory)][string]$Script, [object[]]$Arguments = @(), [scriptblock]$OnDone, [scriptblock]$OnOutput, $NoRp)
     $g = $script:WNGui
     # "No restore point" from the confirmation belongs to the job that confirmation started
     if ($null -eq $NoRp) { $NoRp = [bool]$g.SkipRp; $g.SkipRp = $false }
     # Page loads can be requested while another job runs (action buttons are disabled meanwhile): queue them
-    if ($g.Job) { $g.Queue.Add(@{ Label = $Label; Script = $Script; Arguments = $Arguments; OnDone = $OnDone; NoRp = $NoRp }); return }
+    if ($g.Job) { $g.Queue.Add(@{ Label = $Label; Script = $Script; Arguments = $Arguments; OnDone = $OnDone; OnOutput = $OnOutput; NoRp = $NoRp }); return }
     $g.Runspace.SessionStateProxy.GetVariable('WN').NoRestorePoint = [bool]($WN.NoRestorePoint -or $NoRp)
     $ps = [powershell]::Create()
     $ps.Runspace = $g.Runspace
     [void]$ps.AddScript($Script)
     foreach ($a in $Arguments) { [void]$ps.AddArgument($a) }
-    Add-WNGuiLog "---- $Label"
-    $g.Job = @{ PS = $ps; Handle = $ps.BeginInvoke(); Label = $Label; OnDone = $OnDone; Read = 0; Line = '' }
+    if (-not $OnOutput) { Add-WNGuiLog "---- $Label" }
+    $g.Job = @{ PS = $ps; Handle = $ps.BeginInvoke(); Label = $Label; OnDone = $OnDone; OnOutput = $OnOutput; Read = 0; Line = '' }
     Set-WNGuiBusy $true $Label
     $g.Timer.Start()
 }
@@ -167,6 +167,14 @@ function Receive-WNGuiJob {
     while ($job.Read -lt $info.Count) {
         $m = $info[$job.Read].MessageData
         $job.Read++
+        if ($job.OnOutput) {
+            if ($m -is [System.Management.Automation.HostInformationMessage]) {
+                $line = $m.Message
+                if (-not $m.NoNewLine) { $line += [Environment]::NewLine }
+            } else { $line = "$m" + [Environment]::NewLine }
+            & $job.OnOutput $line
+            continue
+        }
         if ($m -is [System.Management.Automation.HostInformationMessage]) {
             $job.Line += $m.Message
             if ($m.NoNewLine) { continue }
@@ -178,8 +186,13 @@ function Receive-WNGuiJob {
     if (-not $job.Handle.IsCompleted) { return }
     $g.Timer.Stop()
     $out = $null
-    try { $out = $job.PS.EndInvoke($job.Handle) } catch { Add-WNGuiLog "ERROR: $($_.Exception.Message)" }
-    foreach ($e in $job.PS.Streams.Error) { Add-WNGuiLog "ERROR: $e" }
+    $errors = @()
+    try { $out = $job.PS.EndInvoke($job.Handle) } catch { $errors += $_.Exception.Message }
+    $errors += @($job.PS.Streams.Error | ForEach-Object ToString)
+    foreach ($e in $errors) {
+        if ($job.OnOutput) { & $job.OnOutput ("ERROR: $e" + [Environment]::NewLine) }
+        else { Add-WNGuiLog "ERROR: $e" }
+    }
     $job.PS.Dispose()
     $g.Job = $null
     Set-WNGuiBusy $false
@@ -1042,28 +1055,11 @@ function Build-WNGuiApps {
             if ($this.Tag -eq 'all') { Set-WNGuiApps @($WN.Config.apps | Sort-Object Name) } else { Update-WNGuiFilter }
         }),
         (New-WNGuiButton (T 'gui.searchWinget') -Icon 'E721' -OnClick { & $script:WNGui.Pages['apps'].OnSearch }),
-        (New-WNGuiButton (T 'apps.listUpgrades') -Icon 'E8FD' -OnClick {
-            # Read-only, so it also runs in simulation mode; the list goes to the log panel
-            $script:WNGui.Ctl.LogToggle.IsChecked = $true
-            $script:WNGui.Log.Visibility = 'Visible'
-            Start-WNGuiJob -Label (T 'apps.upgradesTitle') -Script {
-                $d = $WN.DryRun; $WN.DryRun = $false
-                try { [void](Invoke-WNWinget @('upgrade', '--include-unknown')) } finally { $WN.DryRun = $d }
-            }.ToString()
-        }),
         $g.AppCount
     )
     $run = {
         $mode = $this.Tag
         $g = $script:WNGui
-        if ($mode -eq 'upgrade') {
-            Start-WNGuiJob -Label (T 'apps.upgradeTitle') -Arguments @(, $WN.DryRun) -Script {
-                param($dry)
-                $WN.DryRun = $dry
-                if (Start-WNChange -Label 'upgrade all apps' -Apps -SkipRestorePoint) { Update-WNAllApps }
-            }.ToString() -OnDone { Update-WNGuiInstalled }
-            return
-        }
         $sel = Get-WNGuiSelected $g.AppList.Rows
         if (-not $sel.Count) { return }
         $key = if ($mode -eq 'install') { 'gui.confirmInstall' } else { 'gui.confirmUninstallApps' }
@@ -1075,7 +1071,6 @@ function Build-WNGuiApps {
         }.ToString() -OnDone { foreach ($r in $script:WNGui.AppList.Rows) { $r.Selected = $false }; Update-WNGuiInstalled }
     }
     Add-WNGuiActions $p @(
-        (New-WNGuiButton (T 'gui.upgradeAll') -Icon 'E895' -Tag 'upgrade' -OnClick $run),
         (New-WNGuiButton (T 'gui.uninstallApps') -Icon 'E74D' -Tag 'uninstall' -OnClick $run),
         (New-WNGuiButton (T 'gui.install') -Icon 'E896' -Accent -Tag 'install' -OnClick $run)
     )
@@ -1104,6 +1099,83 @@ function Update-WNGuiPrograms {
         Update-WNGuiFilter
     }
 }
+
+
+function Update-WNGuiAppUpgrades {
+    $g = $script:WNGui
+    if ($g.AppUpdatesScanning) { return }
+    $g.AppUpdatesScanning = $true
+    $g.AppUpdatesStatus.Text = T 'appUpdates.scanning'
+    Start-WNGuiJob -Label (T 'appUpdates.scanning') -NoRp $true -Script { Get-WNAppUpgrades }.ToString() -OnDone {
+        param($output)
+        $g = $script:WNGui
+        $g.AppUpdatesScanning = $false
+        $scan = $output | Select-Object -Last 1
+        $rows = @($scan.Items | Where-Object { $_ } | ForEach-Object {
+            @{ Key = $_.Id; Name = $_.Name; Description = (T 'appUpdates.versions' $_.Version $_.Available); Item = $_ }
+        })
+        Set-WNGuiRows $g.AppUpdatesList $rows
+        $g.AppUpdatesStatus.Text = if (-not $scan) { T 'appUpdates.scanFailed' }
+            elseif ($scan.Error) { $scan.Error } elseif (-not $rows.Count) { T 'apps.upgradeNone' } else { T 'appUpdates.count' $rows.Count }
+        Update-WNGuiFilter
+    }
+}
+
+function Start-WNGuiAppUpgrades {
+    param([switch]$All)
+    $g = $script:WNGui
+    if ($g.Job -or $g.AppUpdatesScanning) { return }
+    $rows = if ($All) { @($g.AppUpdatesList.Rows | ForEach-Object { $_ }) }
+            else { @($g.AppUpdatesList.Rows | Where-Object Selected) }
+    if (-not $rows.Count) {
+        $g.AppUpdatesStatus.Text = if ($All) { T 'apps.upgradeNone' } else { T 'appUpdates.selectFirst' }
+        return
+    }
+    if (-not (Confirm-WNGui (T 'appUpdates.confirm' $rows.Count) -Plain)) { return }
+    $g.Ctl.LogToggle.IsChecked = $true
+    $g.Log.Visibility = 'Visible'
+    Start-WNGuiJob -Label (T 'appUpdates.title') -NoRp $true -Arguments @($WN.DryRun, @($rows | ForEach-Object Item)) -Script {
+        param($dry,$packages)
+        $WN.DryRun = $dry
+        if (Start-WNChange -Label 'update apps' -Apps -SkipRestorePoint) { Update-WNAppPackages -Packages $packages }
+    }.ToString() -OnDone {
+        if (-not $WN.DryRun) { Update-WNGuiAppUpgrades }
+    }
+}
+
+function Build-WNGuiAppUpdates {
+    param($p)
+    $g = $script:WNGui
+    $g.AppUpdatesList = New-WNGuiList
+    $p.List = $g.AppUpdatesList
+    $g.AppUpdatesStatus = New-WNGuiText '' -Dim -Wrap -Margin '0,0,0,10'
+    $g.AppUpdatesSelected = New-WNGuiButton (T 'appUpdates.applySelected') -Accent -OnClick { Start-WNGuiAppUpgrades }
+    $g.AppUpdatesAll = New-WNGuiButton (T 'appUpdates.all') -Accent -OnClick { Start-WNGuiAppUpgrades -All }
+    $g.AppUpdatesAll.Visibility = 'Collapsed'
+    $g.AppUpdatesHint = New-WNGuiText (T 'appUpdates.selectedHint') -Dim -Wrap -Margin '0,8,0,5'
+    $tabs = New-WNGuiSegments 'appUpdatesScope' @(
+        @{Text=(T 'appUpdates.select'); Value='selected'},
+        @{Text=(T 'appUpdates.all'); Value='all'}
+    ) {
+        $g = $script:WNGui
+        $all = $this.Tag -eq 'all'
+        $g.AppUpdatesSelected.Visibility = if ($all) { 'Collapsed' } else { 'Visible' }
+        $g.AppUpdatesAll.Visibility = if ($all) { 'Visible' } else { 'Collapsed' }
+        $g.AppUpdatesHint.Text = if ($all) { T 'appUpdates.allHint' } else { T 'appUpdates.selectedHint' }
+    } -NoBodyMotion
+    $headline = New-WNGuiPanel -Orientation Vertical -Children @($tabs,$g.AppUpdatesHint,$g.AppUpdatesStatus)
+    $layout = [Windows.Controls.DockPanel]::new()
+    [Windows.Controls.DockPanel]::SetDock($headline, 'Top')
+    [void]$layout.Children.Add($headline)
+    [void]$layout.Children.Add($g.AppUpdatesList.List)
+    $p.Body = $layout
+    $p.OnShow = { param($page) if ($page.Shown -eq 1) { Update-WNGuiAppUpgrades } }
+    Add-WNGuiActions $p @(
+        (New-WNGuiButton (T 'appUpdates.refresh') -Icon 'E72C' -OnClick { Update-WNGuiAppUpgrades }),
+        $g.AppUpdatesSelected, $g.AppUpdatesAll
+    )
+}
+
 
 function Build-WNGuiUninstall {
     param($p)
@@ -1764,7 +1836,7 @@ function Update-WNGuiHero {
     $h = $script:WNGui.Hero
     if (-not $h) { return }
     $name = $script:WNGui.ThemeName
-    $spec = switch ($name) { 'Light' { @('#CCDCE8F7', '#99F5F8FC') } 'Navidad' { @('#FF1E5B3E', '#FF0E3324') } default { @('#FF233B5E', '#FF131D30') } }
+    $spec = switch ($name) { 'Light' { @('#CCDCE8F7', '#99F5F8FC') } 'Navidad' { @('#FF1E5B3E', '#FF0E3324') } 'Linux' { @('#FF284D40', '#FF172620') } default { @('#FF233B5E', '#FF131D30') } }
     $h.Box.Background = [Windows.Media.Brush](ConvertTo-WNBrush $spec -Diagonal)
     $h.Art.Visibility = if ($name -eq 'Navidad') { 'Visible' } else { 'Collapsed' }
     if ($h.Mark) {
@@ -1968,11 +2040,12 @@ function Hide-WNGuiThemeFlyout {
 
 function Set-WNGuiTheme {
     # Light / Dark / Navidad at any time: brushes, title bar and backdrop tint, badges, logo, window icon, Home art
-    param([ValidateSet('Light', 'Dark', 'Navidad')][string]$Name, [switch]$Save)
+    param([ValidateSet('Light', 'Dark', 'Navidad', 'Linux')][string]$Name, [switch]$Save)
     $g = $script:WNGui
     $t = $script:WNGuiThemes[$Name]
     $g.Theme = $t
     $g.ThemeName = $Name
+    Set-WNGuiThemeNavIcons
     foreach ($k in $t.Keys) {
         if ($k -in 'Badges', 'GlassBg', 'Bg') { continue }
         $g.Window.Resources[$k] = [Windows.Media.Brush](ConvertTo-WNBrush $t[$k])
@@ -1996,7 +2069,7 @@ function Set-WNGuiTheme {
     if ($Save) { Save-WNSetting 'GuiTheme' $Name }
 }
 
-function Get-WNGuiLogoFile { switch ($script:WNGui.ThemeName) { 'Light' { 'Winnow_128_light.png' } 'Navidad' { 'Winnow_128_navidad.png' } default { 'Winnow_128.png' } } }
+function Get-WNGuiLogoFile { switch ($script:WNGui.ThemeName) { 'Light' { 'Winnow_128_light.png' } 'Navidad' { 'Winnow_128_navidad.png' } 'Linux' { 'WSL\tux.png' } default { 'Winnow_128.png' } } }
 
 function Set-WNGuiUpdateState {
     # Update pill in the top bar: Idle, Checking, None, Offline or Available (then it opens the update)
@@ -2040,7 +2113,7 @@ function Start-WNGuiUpdateCheck {
         if (-not $u) { Set-WNGuiUpdateState 'Offline'; if ($g.UpdShow) { Show-WNGuiUpdatePanel 'offline' }; return }
         if (-not $u.Newer) { Set-WNGuiUpdateState 'None'; if ($g.UpdShow) { Show-WNGuiUpdatePanel 'none' }; return }
         Set-WNGuiUpdateState 'Available' $u
-        if ($g.UpdShow -or ($g.AutoOffer -and (Get-WNSettings).SkipVersion -ne $u.Version)) { Show-WNGuiUpdatePanel 'available' }
+        if ($g.UpdShow -or ($g.AutoOffer -and (Get-WNSettings).(Get-WNSkipUpdateKey) -ne $u.Version)) { Show-WNGuiUpdatePanel 'available' }
     }
 }
 
@@ -2148,7 +2221,7 @@ function Show-WNGuiUpdatePanel {
         'available' {
             & $btn 'upd2.update' { Start-WNGuiUpdateDownload } -Accent
             & $btn 'upd2.notNow' { Hide-WNGuiUpdatePanel }
-            & $btn 'upd2.skip' { Save-WNSetting 'SkipVersion' $script:WNGui.Update.Version; Hide-WNGuiUpdatePanel }
+            & $btn 'upd2.skip' { Save-WNSetting (Get-WNSkipUpdateKey) $script:WNGui.Update.Version; Hide-WNGuiUpdatePanel }
         }
         'ready' {
             & $btn 'upd2.restartNow' { Start-WNGuiUpdateInstall } -Accent
@@ -2192,6 +2265,128 @@ function Start-WNGuiUpdateInstall {
     }
 }
 #endregion
+
+function New-WNGuiExitDialog {
+    # Closing dialog in the window's own look: logo, the question, one card per choice, "decide later" below.
+    # -Act runs the choice and returns the sentence shown before the dialog closes on its own.
+    param($Owner, [string]$Title, [string]$Text, [object[]]$Items, [string]$KeepLabel, [scriptblock]$Act)
+    $xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False"
+        Width="574" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource Fg}" UseLayoutRounding="True">
+  <Border x:Name="Frame" CornerRadius="20" Background="{DynamicResource DlgBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
+          Padding="26,24,26,18" Margin="14" >
+    <Border.RenderTransform><TranslateTransform x:Name="Slide"/></Border.RenderTransform>
+    <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.35" Direction="270"/></Border.Effect>
+    <StackPanel>
+      <DockPanel>
+        <Image x:Name="Logo" Width="40" Height="40" VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <StackPanel Margin="14,0,0,0">
+          <TextBlock x:Name="Head" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="23" FontWeight="SemiBold"/>
+          <TextBlock x:Name="Sub" Foreground="{DynamicResource FgDim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+        </StackPanel>
+      </DockPanel>
+      <StackPanel x:Name="Choices" Margin="0,20,0,0"/>
+      <TextBlock x:Name="Result" TextWrapping="Wrap" FontSize="14" Margin="0,22,0,6" Visibility="Collapsed"/>
+      <DockPanel Margin="0,14,0,0">
+        <Button x:Name="Keep" DockPanel.Dock="Right" Margin="0" IsCancel="True"/>
+        <TextBlock x:Name="Made" Foreground="{DynamicResource FgDim}" FontSize="11.5" VerticalAlignment="Center"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>
+'@
+    $dlg = [Windows.Markup.XamlReader]::Parse($xaml)
+    $g = $script:WNGui
+    # Same brushes and button styles as the window; the dialog itself is opaque (no backdrop behind it)
+    foreach ($k in @($g.Window.Resources.Keys)) { $dlg.Resources[$k] = $g.Window.Resources[$k] }
+    $dlg.Resources['DlgBg'] = $g.Window.Resources['Popup']
+    if ($Owner) { $dlg.Owner = $Owner } else { $dlg.WindowStartupLocation = 'CenterScreen' }
+    $c = @{}
+    foreach ($n in 'Frame', 'Slide', 'Logo', 'Head', 'Sub', 'Choices', 'Result', 'Keep', 'Made') { $c[$n] = $dlg.FindName($n) }
+    $c.Logo.Source = Get-WNGuiBitmap (Get-WNGuiLogoFile)
+    $c.Head.Text = $Title
+    $c.Sub.Text = $Text
+    $c.Made.Text = T 'brand.madeIn'
+    $c.Keep.Style = $g.Window.Resources['Btn']
+    $c.Keep.Content = $KeepLabel
+    $c.Keep.Add_Click({ param($sender) [Windows.Window]::GetWindow($sender).Close() })
+    $dlg.Tag = @{ Controls = $c; Act = $Act; CloseLabel = (T 'gui.close'); Motion = (Test-WNGuiPageMotion) }
+    $choiceXaml = @'
+<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Border x:Name="Surface" Background="{DynamicResource Card}" BorderBrush="{DynamicResource CardBorder}"
+          CornerRadius="11" BorderThickness="1" Padding="14,12">
+    <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True">
+      <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True">
+      <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+    </Trigger>
+    <Trigger Property="IsPressed" Value="True">
+      <Setter TargetName="Surface" Property="Opacity" Value="0.78"/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>
+'@
+    $choiceTemplate = [Windows.Markup.XamlReader]::Parse($choiceXaml)
+    foreach ($it in $Items) {
+        $b = New-Object Windows.Controls.Button
+        $b.Template = $choiceTemplate
+        $b.FocusVisualStyle = $null
+        $b.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'Fg')
+        $b.Width = [double]::NaN
+        $b.HorizontalAlignment = 'Stretch'
+        $b.Margin = '0,0,0,8'
+        $b.Tag = $it.Value
+        $icon = New-WNGuiIcon $it.Icon 16 -Accent
+        $icon.Margin = '0,1,14,0'
+        $icon.VerticalAlignment = 'Top'
+        $dock = New-Object Windows.Controls.DockPanel
+        [void]$dock.Children.Add($icon)
+        [void]$dock.Children.Add((New-WNGuiPanel -Orientation Vertical -Children @((New-WNGuiText $it.Label -Bold -Wrap), (New-WNGuiText $it.Hint -Dim -Size 12.5 -Wrap -Margin '0,2,0,0'))))
+        $b.Content = $dock
+        [Windows.Automation.AutomationProperties]::SetName($b, $it.Label)
+        $b.Add_Click({
+            param($sender)
+            $dialog = [Windows.Window]::GetWindow($sender)
+            $state = $dialog.Tag
+            $controls = $state.Controls
+            $message = & $state.Act $sender.Tag
+            if (-not $message) { $dialog.Close(); return }
+            $controls.Choices.Visibility = 'Collapsed'
+            $controls.Result.Text = $message
+            $controls.Result.Visibility = 'Visible'
+            $controls.Keep.Content = $state.CloseLabel
+            [void]$controls.Keep.Focus()
+        })
+        [void]$c.Choices.Children.Add($b)
+    }
+    $dlg.Add_ContentRendered({
+        param($sender)
+        $state = $sender.Tag
+        if ($state.Motion) {
+            $duration = [Windows.Duration][TimeSpan]::FromMilliseconds(210)
+            $fade = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, $duration)
+            $slide = [Windows.Media.Animation.DoubleAnimation]::new(10, 0, $duration)
+            $slide.EasingFunction = [Windows.Media.Animation.CubicEase]::new()
+            $state.Controls.Frame.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
+            $state.Controls.Slide.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, $slide)
+        }
+        [void]$state.Controls.Keep.Focus()
+    })
+    return $dlg
+}
+
+function Show-WNGuiExitDialog {
+    param($Owner, [string]$Title, [string]$Text, [object[]]$Items, [string]$KeepLabel, [scriptblock]$Act)
+    $dialog = New-WNGuiExitDialog @PSBoundParameters
+    [void]$dialog.ShowDialog()
+}
 
 function Switch-WNGuiToTerminal {
     $g = $script:WNGui
@@ -2284,6 +2479,7 @@ function Show-WNGui {
             $script:WNGui.Window.Close()
         })
     }
+    if ($WN.Installer) { $ctl.ShortcutBtn.Visibility = 'Collapsed' }
     $ctl.ShortcutBtn.Add_Click({
         if (New-WNShortcut) { Show-WNGuiInfo $(if ($WN.DryRun) { T 'sc.dryGui' } else { T 'sc.doneGui' }) } else { Show-WNGuiInfo (T 'sc.failedGui') }
     })
@@ -2317,6 +2513,8 @@ function Show-WNGui {
     Register-WNGuiPage 'system' 'E7F4' 'main.secSystem' (T 'main.info') (T 'main.infoHint') ${function:Build-WNGuiSystem} -Hint (T 'main.infoHint')
     Register-WNGuiPage 'logs' 'E8A5' 'main.secSystem' (T 'main.logs') $WN.LogFile ${function:Build-WNGuiLogs} -Hint (T 'logs.errorsHint')
     Register-WNGuiPage 'profiles' 'E8F1' 'main.secTool' (T 'pf.menuTitle') (T 'pf.sub') ${function:Build-WNGuiProfiles} -Hint (T 'pf.sub')
+    Register-WNGuiPage 'appUpdates' 'E895' 'main.secApps' (T 'appUpdates.title') (T 'appUpdates.subtitle') ${function:Build-WNGuiAppUpdates}
+    Register-WNGuiPage 'wsl' 'E756' 'main.secSystem' (T 'wsl.title') (T 'wsl.subtitle') ${function:Build-WNGuiWsl}
     Register-WNGuiPage 'about' 'E946' 'main.secTool' (T 'about.title') (T 'about.subtitle') ${function:Build-WNGuiAbout} -Hint (T 'about.subtitle')
 
     # ---- Navigation pane: docked, with a compact option (gui/Experience.ps1)
@@ -2342,7 +2540,7 @@ function Show-WNGui {
         if ($g.Job) { $g.Job.PS.Stop() }
         if ($g.UpdStaged) { Remove-Item -LiteralPath $g.UpdStaged.Path -Recurse -Force -ErrorAction SilentlyContinue; $g.UpdStaged = $null }
         # Not when the window only reopens (language) or hands over to the updated copy
-        if (-not $g.Relaunch -and -not $WN.Handoff -and -not $g.ExitAsked) { $g.ExitAsked = $true; Show-WNExitPrompt -Gui -Owner $this }
+        if (-not $g.Relaunch -and -not $WN.Handoff -and -not $WN.Installer -and -not $g.ExitAsked) { $g.ExitAsked = $true; Show-WNExitPrompt -Gui -Owner $this }
     })
 
     Write-WNLog 'GUI opened' -Component 'Gui'

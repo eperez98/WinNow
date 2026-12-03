@@ -2,11 +2,11 @@
 
 **English** · [Spanish](README.es.md)
 
-<img src="docs/readme-hero-176a-en.png" alt="WinNow 1.7.6A Adjustment Review on Windows 10 and 11" width="100%" />
+<img src="docs/readme-hero-176b-en.png" alt="WinNow 1.7.6B with Update Apps in Glassware Linux" width="100%" />
 
 <br />
 
-[![Run WinNow](https://img.shields.io/badge/Run%20WinNow-1.7.6A%20Adjustment%20Review-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#run-it)
+[![Run WinNow](https://img.shields.io/badge/Run%20WinNow-1.7.6B%20Linux%20%26%20App%20Updates-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#run-it)
 
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-123A5C)
 ![PowerShell 5.1 | 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-123A5C)
@@ -15,7 +15,7 @@
 ![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-123A5C)
 
 **Telemetry, ads and bloat out; what you use stays. From the terminal or from a window.**<br />
-Every change is backed up first and can be undone.
+Windows adjustments support simulation and rollback.
 
 ```powershell
 irm eperez98.github.io/WinNow | iex
@@ -52,9 +52,32 @@ One line in PowerShell runs it from GitHub. Logs and backups live in an admin-on
 </tr>
 </table>
 
+## What's new in 1.7.6B
+
+- **Update Apps** sits beside **Uninstall programs**. Compare installed and available versions from the WinGet community source, then install the selected updates or update the entire list.
+- **WSL** has its own sidebar entry. See the platform status and version, manage registered distros, or install from Microsoft's live catalog. The catalog groups entries by distro family and shows logos and release details when available. Installations show progress inline and open the distro's terminal after success. Routine WSL actions skip Windows restore points.
+- **Remove WSL or a distro.** Use **WSL status** to install or uninstall the platform. The same card shows progress and whether Windows needs a restart. In **Distros**, open **More options → Delete distribution** to permanently delete that distro’s files, settings, and software. Uninstalling the platform leaves distro removal as a separate action.
+
+- **Glassware Linux** adds a green palette and new navigation icons. The PowerShell edition uses an animated Glassware shortcut dialog when it closes.
+- The **Windows installer** uses a Rust launcher and NSIS, creates desktop and Start menu shortcuts, and checks GitHub for signed setup updates. The **PowerShell edition** uses its own signed ZIP.
+
+![Update Apps in Glassware Linux](screenshots/en/glassware-176b-updates.png)
+
+| WSL status and inline progress | Installed distributions |
+| --- | --- |
+| ![WSL platform controls and uninstall progress](screenshots/en/glassware-176b-wsl-status.png) | ![Ubuntu and Debian in Distros](screenshots/en/glassware-176b-distros.png) |
+
+| Official distro catalog | Desktop shortcut dialog |
+| --- | --- |
+| ![Official catalog grouped by family](screenshots/en/glassware-176b-wsl.png) | ![Glassware Light exit dialog](screenshots/en/glassware-176b-exit.png) |
+
+The in-app **What’s New** tour includes illustrated slides for app updates, WSL and the shortcut dialog.
+
+<sub>The release screenshots use sample scan results.</sub>
+
 ## Screenshots
 
-**WinNow 1.7.6A Adjustment Review** shows which adjustments will run, which are already applied, and which selections conflict. Simulation uses the same plan. The results show what happened to each item, and **Restore backup** is available when WinNow saves a registry or service backup.
+**Adjustment Review** shows which adjustments will run, which are already applied, and which selections conflict. Simulation uses the same plan. The results show what happened to each item, and **Restore backup** is available when WinNow saves a registry or service backup.
 
 In **Adjustments**, related tools are organized into tabs. Choose a preset from one menu, inspect the selected changes and open **Review changes** from the same panel. The sidebar and tabs keep the Glassware transitions introduced in 1.7.4A.
 
@@ -100,7 +123,7 @@ In **Adjustments**, related tools are organized into tabs. Choose a preset from 
 <details>
 <summary><b>Apps</b></summary>
 
-- **App Manager**: a 376-app catalog plus **every winget package** — type a name such as Steam and WinNow searches all of winget. Install, uninstall, installed tags, **upgrade all** and **list available upgrades** first. Chocolatey as a fallback.
+- **App Manager**: a 376-app catalog plus **every winget package** — type a name such as Steam and WinNow searches all of winget. Install, uninstall, installed tags, Chocolatey as a fallback.
 - **Uninstall programs**: every desktop program (the same list as Settings > Apps) and Microsoft Store app. MSI and quiet uninstallers run silently; the rest open their own wizard, and WinNow checks the result.
 </details>
 
@@ -145,10 +168,12 @@ irm eperez98.github.io/WinNow | iex
 ```
 
 1. The launcher downloads the latest release and its signature, verifies the ZIP, then extracts it into a unique folder under `%TEMP%`. It asks for administrator rights when needed.
-2. The first time, pick **EN** or **ES**, the window or the terminal, and Light or Dark. After that WinNow opens straight in your choice.
+2. The first time, pick **EN** or **ES**, the window or the terminal, and a Glassware theme. After that WinNow opens straight in your choice.
 3. To look around first, turn on **simulation mode** (`M` in the terminal, the checkbox in the window).
 
-**Offline:** download `Winnow.zip` from [Releases](https://github.com/eperez98/WinNow/releases/latest), extract it and run `Launch.bat` as administrator.
+**Windows installer (x64).** Run [WinNow-1.7.6.2-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.2/WinNow-1.7.6.2-x64-setup.exe) from this release. Setup creates the desktop shortcut. The app checks for future signed setup EXEs on GitHub.
+
+**PowerShell ZIP:** download `Winnow.zip` from [Releases](https://github.com/eperez98/WinNow/releases/latest), extract it and run `Launch.bat` as administrator.
 
 **Requirements:** Windows 10 (19041+) or 11, Windows PowerShell 5.1 or PowerShell 7, administrator rights for real changes. winget for the App Manager. Internet only for updates and app installs.
 

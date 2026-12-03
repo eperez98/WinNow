@@ -1,6 +1,12 @@
 # gui/Experience.ps1
 # Glassware palettes share the same surfaces and use separate accents for primary actions and text.
 $glassware = @{
+    Linux = @{
+        Bg = '#FF17231F'; GlassBg = '#EE17231F'; Card = '#FF22372F'; CardBorder = '#4D7BB49D'; Hover = '#FF324C41'
+        Layer = '#FF1B2B25'; LayerBorder = '#4A77AA96'; Fg = '#FFF0FAF4'; FgDim = '#FFB3CDBF'
+        AccentSolid = '#FF258169'; Accent = '#FF74DEBA'; AccentFg = '#FF10241D'; AccentText = '#FF8CE4C4'; Selected = '#AA315E50'
+        Code = '#FF101C18'; IconBg = '#FF2A4338'; IconFg = '#FFB9F3DB'
+    }
     Light = @{
         Bg = '#FFF0F2F7'; GlassBg = '#EEF0F2F7'; Card = '#EFFFFFFF'; CardBorder = '#260D274E'; Hover = '#FFF4F8FF'
         Layer = '#D9FAFAFC'; LayerBorder = '#2B6480A8'; Fg = '#FF152137'; FgDim = '#FF495970'
@@ -17,6 +23,7 @@ $glassware = @{
         AccentSolid = '#FFA62D46'; Accent = '#FFF0CC81'; AccentText = '#FFFFDF9F'; Selected = '#779A3E50'
     }
 }
+$script:WNGuiThemes['Linux'] = $script:WNGuiThemes['Dark'].Clone()
 foreach ($name in $glassware.Keys) {
     foreach ($token in $glassware[$name].Keys) { $script:WNGuiThemes[$name][$token] = $glassware[$name][$token] }
     $script:WNGuiThemeSwatch[$name] = @($glassware[$name].Bg, $glassware[$name].AccentSolid)
@@ -24,6 +31,7 @@ foreach ($name in $glassware.Keys) {
 
 # Colour blobs behind the glass and the surface of the open navigation pane
 $script:WNGuiGlass = @{
+    Linux   = @{ Blobs = @('#FF39644F'); NavBg = @('#F2334B3D@0', '#F0182921@1'); Popup = '#FF202F29' }
     Dark    = @{ Blobs = @('#FF45638A'); NavBg = @('#EE2D425B@0', '#ED142236@1'); Popup = '#FF233147' }
     Light   = @{ Blobs = @('#FFACCBED'); NavBg = @('#F5EDF3FB@0', '#E2C9D9F2@1'); Popup = '#FFFBFAF8' }
     Navidad = @{ Blobs = @('#FF56765B'); NavBg = @('#EF31483D@0', '#F02C2023@1'); Popup = '#FF26362F' }
@@ -257,14 +265,23 @@ function Build-WNGuiNav {
     $sections = [ordered]@{
         home = @{ Label = 'gui.navHome'; Pages = @('home') }
         tweaks = @{ Label = 'glassware.adjustments'; Pages = @('tweaks', 'prefs', 'startup', 'services') }
-        apps = @{ Label = 'glassware.apps'; Pages = @('apps', 'uninstall') }
+        apps = @{ Label = 'glassware.apps'; Pages = @('apps', 'uninstall', 'appUpdates') }
         repair = @{ Label = 'main.secMaintain'; Pages = @('repair', 'updates', 'profiles') }
         backups = @{ Label = 'glassware.recovery'; Pages = @('backups') }
         system = @{ Label = 'glassware.tools'; Pages = @('system', 'dns', 'hosts', 'logs' ) }
+        wsl = @{ Label = 'wsl.nav'; Pages = @('wsl') }
     }
     foreach ($id in $sections.Keys) {
         $section = $sections[$id]
         $item = New-WNGuiNavItem $id $g.Pages[$id].Icon (T $section.Label)
+        $item.Resources['DefaultNavGlyph'] = $item.Tag
+        if ($id -eq 'wsl') {
+            $icon = Get-WNGuiWslLogo 'tux'
+            if ($icon) {
+                $item.Resources['WNNavigationIcon'] = $icon.PSObject.BaseObject
+                $item.Tag = ''
+            }
+        }
         $item.Add_Click({
             $id = $this.Name.Substring(4)
             if ($script:WNGui.Current -ne $id) { Show-WNGuiPage $id }
@@ -286,6 +303,7 @@ function Build-WNGuiNav {
     $g.NavButtons['about'] = $about
     $g.NavAll.Add($about)
     foreach ($item in $news, $term, $about) { [void]$ctl.NavFooter.Children.Add($item) }
+    Set-WNGuiThemeNavIcons
     Set-WNGuiNavExpanded $true
     $ctl.NavToggle.ToolTip = T 'nav.toggle'
     [Windows.Automation.AutomationProperties]::SetName($ctl.NavToggle, $ctl.NavToggle.ToolTip)
@@ -295,6 +313,17 @@ function Build-WNGuiNav {
         Set-WNGuiNavExpanded (-not $g.NavExpanded)
     })
     $g.Window.Add_SizeChanged({ if ($_.WidthChanged) { Update-WNGuiGlasswareLayout } })
+}
+
+function Set-WNGuiThemeNavIcons {
+    $g = $script:WNGui
+    if (-not $g.NavButtons) { return }
+    $linux = @{ home = 'E8B0'; tweaks = 'E9E9'; apps = 'E74C'; repair = 'E90F'; backups = 'E7B8'; system = 'E756' }
+    foreach ($id in $linux.Keys) {
+        $button = $g.NavButtons[$id]
+        if (-not $button) { continue }
+        $button.Tag = if ($g.ThemeName -eq 'Linux') { [string][char][Convert]::ToInt32($linux[$id], 16) } else { $button.Resources['DefaultNavGlyph'] }
+    }
 }
 
 function Update-WNGuiSectionTabs {
@@ -329,6 +358,7 @@ $script:WNNewsByVersion = [ordered]@{
     '1.7.2' = @('upgrade')
     '1.7.3' = @('glassware')
     '1.7.4A' = @('glasswarePolish')
+    '1.7.6B' = @('linuxRelease', 'wsl176b', 'exit176b')
     '1.7.6A' = @('adjustmentPlan')
 }
 
@@ -350,7 +380,7 @@ function Test-WNGuiNewsDue {
     $settings = Get-WNSettings
     $seen = ConvertTo-WNVersion $settings.NewsSeen
     if ($seen -and $seen -gt (ConvertTo-WNVersion $WN.Version)) { return $false }
-    return $settings.NewsRevision -ne "$($WN.Version)/2"
+    return $settings.NewsRevision -ne "$($WN.Version)/3"
 }
 
 function New-WNGuiNewsSlide {
@@ -370,7 +400,7 @@ function New-WNGuiNewsSlide {
     if ($pic) {
         $bmp = New-Object Windows.Media.Imaging.BitmapImage
         $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = New-Object Uri $pic; $bmp.EndInit(); $bmp.Freeze()
-        if ($Id -in 'start', 'end', 'exit', 'task', 'glassware', 'glasswarePolish', 'adjustmentPlan') {
+        if ($Id -in 'start', 'end', 'exit', 'task', 'glassware', 'glasswarePolish', 'adjustmentPlan', 'wsl176b', 'exit176b') {
             # The launcher and the dialogs show whole, on the card surface
             $frame.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Card')
             $img = New-Object Windows.Controls.Image
@@ -472,7 +502,7 @@ function Hide-WNGuiNews {
     $g = $script:WNGui
     if (-not $g.News) { return }
     Save-WNSetting 'NewsSeen' $WN.Version
-    Save-WNSetting 'NewsRevision' "$($WN.Version)/2"
+    Save-WNSetting 'NewsRevision' "$($WN.Version)/3"
     $out = New-Object Windows.Media.Animation.DoubleAnimation 0, ([Windows.Duration][TimeSpan]::FromMilliseconds(180))
     $out.Add_Completed({ $l = $script:WNGui.News; if ($l) { $script:WNGui.Window.FindName('Root').Children.Remove($l.Layer); $script:WNGui.News = $null } })
     $g.News.Layer.BeginAnimation([Windows.UIElement]::OpacityProperty, $out)

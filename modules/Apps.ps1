@@ -109,32 +109,83 @@ function Uninstall-WNApps {
     }
 }
 
-function Update-WNAllApps {
-    # One winget upgrade per package. "winget upgrade --all" stops the whole batch when a single package cannot
-    # upgrade unattended (one that asks for an install folder, for example), and then nothing is upgraded.
-    # Packages whose installed version winget cannot tell are left out, as "winget upgrade" lists them.
-    $wg = Find-WNWinget
-    if (-not $wg) { Write-WNStatus (T 'apps.noWinget') Error 'Apps'; return }
-    $enc = [Console]::OutputEncoding
-    try {
-        [Console]::OutputEncoding = [Text.Encoding]::UTF8
-        $out = & $wg upgrade --source winget --accept-source-agreements --disable-interactivity 2>$null
-    } finally { [Console]::OutputEncoding = $enc }
-    $list = @(ConvertFrom-WNWingetTable @($out))
-    if (-not $list.Count) { Write-WNStatus (T 'apps.upgradeNone') Ok 'Apps'; return }
-    $i = 0; $ok = 0; $fail = 0
-    foreach ($p in $list) {
-        $i++
-        if (Get-Command Write-WNStep -ErrorAction SilentlyContinue) { Write-WNStep $i $list.Count $p.Name }
-        else { Write-Host ''; Write-Host ("  [{0}/{1}] {2}" -f $i, $list.Count, $p.Name) -ForegroundColor White }
-        $code = Invoke-WNWinget @('upgrade', '--id', $p.Id, '-e', '--source', 'winget', '--accept-package-agreements', '--silent')
-        if ($code -in 0, 3010, 1641) { Write-WNStatus (T 'apps.upgraded' $p.Name) Ok 'Apps'; $ok++ }
-        elseif ($code -in $script:WingetAlreadyInstalled) { Write-WNStatus (T 'apps.upToDate' $p.Name) Skip 'Apps'; $ok++ }
-        else { Write-WNStatus (T 'apps.upgradeFail' $p.Name $code) Error 'Apps'; $fail++ }
+
+function ConvertFrom-WNAppUpgradeTable {
+    param([string[]]$Lines)
+    $lines = @($Lines | ForEach-Object { ($_ -split [char]13)[-1] })
+    $separator = [Array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($line) $line -match '^-{10,}\s*$' })
+    if ($separator -lt 1) { return }
+    $columns = @([regex]::Matches($lines[$separator - 1], '(?<!\S)\S+(?: \S+)*') | ForEach-Object Index)
+    if ($columns.Count -lt 4) { return }
+    foreach ($line in $lines | Select-Object -Skip ($separator + 1)) {
+        if ($line.Length -le $columns[3]) { continue }
+        $id = $line.Substring($columns[1], $columns[2] - $columns[1]).Trim()
+        $installed = $line.Substring($columns[2], $columns[3] - $columns[2]).Trim()
+        $end = if ($columns.Count -gt 4) { [Math]::Min($line.Length, $columns[4]) } else { $line.Length }
+        $available = $line.Substring($columns[3], $end - $columns[3]).Trim()
+        if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+~-]*$' -or -not $installed -or -not $available -or
+            $id.EndsWith('...') -or $available -match '^[-/]|[\s"\u2026]' -or $available.EndsWith('...')) { continue }
+        [pscustomobject]@{ Id = $id; Name = $line.Substring(0,$columns[1]).Trim(); Version = $installed; Available = $available }
     }
-    Write-Host ''
-    Write-Host ('  ' + (T 'apps.upgradeSummary' $ok $fail $list.Count)) -ForegroundColor Cyan
 }
+
+function Get-WNAppUpgrades {
+    $winget = Find-WNWinget
+    if (-not $winget) { return [pscustomobject]@{ Items = @(); Error = (T 'apps.noWinget') } }
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $winget
+    $start.Arguments = 'upgrade --source winget --accept-source-agreements --disable-interactivity'
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $process = $null
+    try {
+        $process = [Diagnostics.Process]::Start($start)
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(65000)) {
+            $process.Kill()
+            return [pscustomobject]@{ Items = @(); Error = (T 'appUpdates.timeout') }
+        }
+        if ($process.ExitCode -ne 0 -and $process.ExitCode -notin $script:WingetAlreadyInstalled) {
+            throw "WinGet exited with $($process.ExitCode): $($errors.GetAwaiter().GetResult())"
+        }
+        $items = @(ConvertFrom-WNAppUpgradeTable ($output.GetAwaiter().GetResult() -split '\r?\n') | Sort-Object Id -Unique | Sort-Object Name)
+        [pscustomobject]@{ Items = $items; Error = '' }
+    } catch {
+        Write-WNLog $_.Exception.Message -Level WARN -Component 'Apps'
+        [pscustomobject]@{ Items = @(); Error = (T 'appUpdates.scanFailed') }
+    } finally {
+        if ($process) { $process.Dispose() }
+    }
+}
+
+function Update-WNAppPackages {
+    param([object[]]$Packages)
+    if (-not $Packages.Count) { return }
+    $i = 0; $ok = 0; $failed = 0
+    foreach ($package in $Packages) {
+        $i++
+        if (Get-Command Write-WNStep -ErrorAction SilentlyContinue) { Write-WNStep $i $Packages.Count $package.Name }
+        else { Write-Host "  [$i/$($Packages.Count)] $($package.Name)" -ForegroundColor White }
+        $code = Invoke-WNWinget @('upgrade','--id',$package.Id,'--exact','--source','winget',
+            '--version',$package.Available,'--accept-package-agreements','--silent')
+        if ($code -in 0, 3010, 1641) { Write-WNStatus (T 'apps.upgraded' $package.Name) Ok 'Apps'; $ok++ }
+        elseif ($code -in $script:WingetAlreadyInstalled) { Write-WNStatus (T 'apps.upToDate' $package.Name) Skip 'Apps'; $ok++ }
+        else { Write-WNStatus (T 'apps.upgradeFail' $package.Name $code) Error 'Apps'; $failed++ }
+    }
+    Write-Host ('  ' + (T 'apps.upgradeSummary' $ok $failed $Packages.Count)) -ForegroundColor Cyan
+}
+
+function Update-WNAllApps {
+    $scan = Get-WNAppUpgrades
+    if ($scan.Error) { Write-WNStatus $scan.Error Error 'Apps'; return }
+    if (-not $scan.Items.Count) { Write-WNStatus (T 'apps.upgradeNone') Ok 'Apps'; return }
+    Update-WNAppPackages -Packages $scan.Items
+}
+
 
 function ConvertFrom-WNWingetTable {
     # Parses winget's text table (search/list). Column starts come from the header words, which

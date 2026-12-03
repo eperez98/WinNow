@@ -31,6 +31,53 @@
     <SolidColorBrush x:Key="Popup" Color="#FA1D1F26"/>
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
+    <DataTemplate x:Key="WslCatalogGroup">
+      <Border Background="{DynamicResource Layer}" CornerRadius="6" Padding="9,5" Margin="0,8,0,3">
+        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource AccentText}" FontWeight="SemiBold"/>
+      </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="WslCatalogRow">
+      <Grid Margin="5,5,8,5">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="54"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Image Source="{Binding Icon}" Width="46" Height="32" HorizontalAlignment="Center"
+               VerticalAlignment="Center" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Fg}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Metadata}" FontSize="12" Foreground="{DynamicResource FgDim}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource FgDim}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+    <Style x:Key="WslCatalogItem" TargetType="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="row" Background="{TemplateBinding Background}" CornerRadius="7"
+                    BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="row" Property="Background" Value="{DynamicResource Selected}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource AccentText}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Card: translucent, flat, rounded -->
     <Style x:Key="Glass" TargetType="ContentControl">
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
@@ -661,6 +708,9 @@
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <TextBlock x:Name="ic" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="{StaticResource Icons}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Image x:Name="navLogo" Source="{DynamicResource WNNavigationIcon}" Width="22" Height="22"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
                 <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="10,0,6,0"/>
               </Grid>
             </Grid>

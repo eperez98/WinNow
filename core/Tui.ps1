@@ -109,8 +109,8 @@ function Read-WNKey {
 }
 
 function Read-WNConfirm {
-    param([Parameter(Mandatory)][string]$Message, [switch]$DefaultYes)
-    if ($WN.Yes) { return $true }
+    param([Parameter(Mandatory)][string]$Message, [switch]$DefaultYes, [switch]$RequireInput)
+    if ($WN.Yes -and -not $RequireInput) { return $true }
     $hint = if ($DefaultYes) { T 'yn.yes' } else { T 'yn.no' }
     Write-Host "  $Message $hint " -ForegroundColor Yellow -NoNewline
     if ($WN.Interactive) {

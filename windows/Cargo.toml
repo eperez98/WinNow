@@ -1,0 +1,12 @@
+[package]
+name = "winnow-launcher"
+version = "1.7.6"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "WinNow"
+path = "src/main.rs"
+
+[profile.release]
+strip = true

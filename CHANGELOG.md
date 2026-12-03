@@ -8,7 +8,6 @@ All notable changes to WinNow are listed here. The format follows
 ### Planned
 - **1.8A Trusted Updates** (on the way): A history of every session so a whole session can be undone; the final, calmer GUI Rethinked, still marked as a GUI
   preview.
-- **1.8B Polish** (idea): A closing dialog in the window's own look.
 - **1.8C Starting Point** (idea): A starting point tour of what WinNow offers and what is new; Office Helper: remove
   Outlook (new or classic) and Office, install Thunderbird, LibreOffice or OpenOffice.
 - **1.8D GUI Terminal Update** (idea): A task window with the live output and a progress bar for updates, upgrades
@@ -16,6 +15,22 @@ All notable changes to WinNow are listed here. The format follows
 - **2.0 Store Edition** (idea): An MSIX package published in the Microsoft Store: a native launcher, updates through
   the Store, and the same tools.
 - More changes may be added and others removed.
+
+## [1.7.6B] - 2026-12-03 - Linux & App Updates
+
+### Added
+
+- Install and uninstall the WSL platform from its status card with inline progress and restart feedback. Delete individual distributions from their action menu after confirming permanent data loss.
+
+- Glassware Linux theme with a green palette and Linux-inspired navigation icons.
+- A dedicated WSL workspace with automatic status and version detection, distro cards, a live catalog grouped by family, inline installation output, and first launch after installation.
+- Update Apps next to Uninstall programs, with installed and available versions, selection and a separate Update all mode.
+
+### Changed
+
+- The PowerShell edition's desktop shortcut prompt now uses theme-aware cards, a fade with vertical motion, and a keyboard-focusable Decide later action. The NSIS installer supplies its own shortcut.
+- Adopted the explicit, signed release packaging from 1.7.8A. The Rust and NSIS installer uses its existing separate update channel and includes new welcome artwork.
+- What's New includes illustrated slides for Update Apps, WSL and the PowerShell shortcut dialog in English and Spanish.
 
 ## [1.7.6A] - 2026-12-02 - Adjustment Review
 

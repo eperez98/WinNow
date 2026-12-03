@@ -14,15 +14,16 @@ function Initialize-WNContext {
 
     $global:WN = [ordered]@{
         Name             = 'WinNow'
-        Version          = '1.7.6A'
-        Channel          = 'Adjustment Review'
-        GuiVersion       = '1.7.6A'
-        GuiChannel       = 'Adjustment Review'
+        Version          = '1.7.6B'
+        Channel          = 'Linux & App Updates'
+        GuiVersion       = '1.7.6B'
+        GuiChannel       = 'Linux & App Updates'
         Author           = 'ErickP (Eperez98)'
-        Repo             = 'https://github.com/eperez98/Winnow'
+        Repo             = 'https://github.com/eperez98/WinNow'
         Donate           = 'https://www.paypal.com/donate/?business=erapc%40outlook.com&currency_code=USD'
         Monto            = 'https://github.com/eperez98/monto'
         Root             = $Root
+        Installer        = (Test-Path -LiteralPath (Join-Path $Root 'WinNow.installed') -PathType Leaf)
         DryRun           = [bool]$DryRun
         Yes              = [bool]$Yes
         NoRestorePoint   = [bool]$NoRestorePoint

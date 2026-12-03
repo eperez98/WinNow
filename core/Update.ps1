@@ -1,4 +1,4 @@
-# core/Update.ps1
+﻿# core/Update.ps1
 # Update check against the GitHub releases, in-place updater, and the desktop shortcut.
 
 $script:WNRepoSlug = 'eperez98/WinNow'
@@ -27,6 +27,7 @@ function ConvertTo-WNVersion {
         $patch = 'ABCD'.IndexOf($matches[1].ToUpperInvariant())
         return [version]::new(1, 8, $patch, 1)
     }
+    if ($label -match '^1\.7\.6B$') { return [version]::new(1, 7, 6, 2) }
     if ($label -match '^1\.7\.([468])A$') { return [version]::new(1, 7, [int]$matches[1], 1) }
     $numeric = $null
     if ([version]::TryParse($label, [ref]$numeric)) { return $numeric }
@@ -53,6 +54,91 @@ function ConvertFrom-WNChangelog {
     return $out.ToArray()
 }
 
+function Get-WNInstallerRelease {
+    param([hashtable]$Headers, [int]$TimeoutSec)
+    $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$script:WNRepoSlug/releases?per_page=30" -Headers $Headers -TimeoutSec $TimeoutSec -UseBasicParsing
+    $available = foreach ($release in $releases) {
+        $version = ConvertTo-WNVersion $release.tag_name
+        if (-not $version -or $release.draft -or $release.prerelease -or $release.tag_name -notmatch '^[vV]?[0-9.]+[A-D]?$') { continue }
+        $setup = $release.assets | Where-Object {
+            $_.state -eq 'uploaded' -and $_.name -match '^WinNow-([0-9.]+[A-D]?)-x64-setup\.exe$' -and
+            (ConvertTo-WNVersion $Matches[1]) -eq $version
+        } | Select-Object -First 1
+        if (-not $setup) { continue }
+        $sig = $release.assets | Where-Object { $_.state -eq 'uploaded' -and $_.name -ceq "$($setup.name).sig" } | Select-Object -First 1
+        if (-not $sig) { continue }
+        $base = "https://github.com/$script:WNRepoSlug/releases/download/$($release.tag_name)"
+        $setupUrl = "$base/$($setup.name)"
+        $sigUrl = "$base/$($sig.name)"
+        if ($setup.browser_download_url -ine $setupUrl -or $sig.browser_download_url -ine $sigUrl) { continue }
+        [pscustomobject]@{ Release = $release; Version = $version; Label = ($setup.name -replace '^WinNow-|-x64-setup\.exe$', ''); Setup = $setupUrl; Sig = $sigUrl }
+    }
+    $available | Sort-Object Version -Descending | Select-Object -First 1
+}
+
+function Test-WNInstallerStagePath {
+    param([string]$Path, [string]$DataDir)
+    if (-not $Path -or -not $DataDir) { return $false }
+    $full = [IO.Path]::GetFullPath($Path)
+    return ((Split-Path -Parent $full) -eq [IO.Path]::GetFullPath($DataDir).TrimEnd('\') -and
+        (Split-Path -Leaf $full) -cmatch '^Winnow-setup-[0-9a-f]{32}$')
+}
+
+function Remove-WNInstallerStage {
+    param([string]$Path, [string]$DataDir)
+    if (-not (Test-WNInstallerStagePath $Path $DataDir)) { return }
+    Remove-Item -LiteralPath (Join-Path $Path 'setup.exe'), (Join-Path $Path 'setup.exe.sig') -Force -ErrorAction SilentlyContinue
+    if ((Test-Path -LiteralPath $Path -PathType Container) -and -not (Get-ChildItem -LiteralPath $Path -Force)) {
+        Remove-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+    }
+}
+
+function Save-WNInstallerUpdate {
+    param($Update)
+    if (-not $WN.IsAdmin) { Write-WNStatus (T 'common.needAdmin') Error 'Update'; return $null }
+    $stage = Join-Path $WN.DataDir ('Winnow-setup-' + [guid]::NewGuid().ToString('N'))
+    try {
+        if (-not $Update.Setup -or -not $Update.Sig) { throw (T 'au.unsigned') }
+        $setup = Join-Path $stage 'setup.exe'
+        [void](New-Item -ItemType Directory -Path $stage -ErrorAction Stop)
+        Write-WNStatus (T 'au.downloading' $Update.Version) Step 'Update'
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -Uri $Update.Setup -OutFile $setup -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
+        Invoke-WebRequest -Uri $Update.Sig -OutFile "$setup.sig" -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
+        if (-not (Test-WNReleaseSignature $setup "$setup.sig" $script:WNReleaseKey)) { throw (T 'au.badSig') }
+        [pscustomobject]@{ Path = $stage; Hashes = (Get-WNTreeHashes $stage) }
+    } catch {
+        Remove-WNInstallerStage $stage $WN.DataDir
+        Write-WNStatus (T 'au.failed' $_.Exception.Message $WN.Version) Error 'Update'
+    }
+}
+
+function Start-WNInstallerUpdate {
+    param($Update, $Staged)
+    if (-not $WN.IsAdmin) { Write-WNStatus (T 'common.needAdmin') Error 'Update'; return $false }
+    $stage = if ($Staged) { $Staged } else { Save-WNInstallerUpdate $Update }
+    if (-not $stage -or -not (Test-WNInstallerStagePath $stage.Path $WN.DataDir)) { return $false }
+    try {
+        $setup = Join-Path $stage.Path 'setup.exe'
+        if (-not (Test-WNReleaseSignature $setup "$setup.sig" $script:WNReleaseKey)) { throw (T 'au.badSig') }
+        $helper = Join-Path $WN.Root 'core\installer\Apply-WNInstallerUpdate.ps1'
+        $mode = if ($WN.Gui) { 'GUI' } else { 'Terminal' }
+        $lang = if ($WN.Lang -eq 'es') { 'es' } else { 'en' }
+        $launcherId = 0
+        [void][int]::TryParse($env:WINNOW_LAUNCHER_PID, [ref]$launcherId)
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $helper),
+            '-StagePath', ('"{0}"' -f $stage.Path), '-OwnerId', $PID, '-LauncherId', $launcherId,
+            '-Mode', $mode, '-Language', $lang)
+        Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -WindowStyle Hidden -ErrorAction Stop
+        return $true
+    } catch {
+        Remove-WNInstallerStage $stage.Path $WN.DataDir
+        Write-WNStatus (T 'au.failed' $_.Exception.Message $WN.Version) Error 'Update'
+        return $false
+    }
+}
+
+
 function Get-WNUpdateInfo {
     # Asks GitHub for the latest release. Never throws: $null when offline, otherwise
     # @{ Newer; Version; Tag; Url; Zip; Notes } where Notes are the CHANGELOG sections since this version.
@@ -60,7 +146,14 @@ function Get-WNUpdateInfo {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
         $headers = @{ 'User-Agent' = 'Winnow'; 'Accept' = 'application/vnd.github+json' }
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$script:WNRepoSlug/releases/latest" -Headers $headers -TimeoutSec $TimeoutSec -UseBasicParsing
+        $installer = $null
+        if ($WN.Installer) {
+            $installer = Get-WNInstallerRelease -Headers $headers -TimeoutSec $TimeoutSec
+            if (-not $installer) { return [pscustomobject]@{ Newer = $false; Version = $WN.Version } }
+            $rel = $installer.Release
+        } else {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$script:WNRepoSlug/releases/latest" -Headers $headers -TimeoutSec $TimeoutSec -UseBasicParsing
+        }
         $latest = ConvertTo-WNVersion $rel.tag_name
         # The package carries both editions; it is as new as the newer of the two labels
         $current = @((ConvertTo-WNVersion $WN.Version), (ConvertTo-WNVersion $WN.GuiVersion)) | Sort-Object -Descending | Select-Object -First 1
@@ -75,13 +168,21 @@ function Get-WNUpdateInfo {
             # Older tags may not have a CHANGELOG; the release text is the fallback
             if (-not $notes.Count) { $notes = @("$($rel.body)" -split "`r?`n" | Where-Object { $_ -notmatch '^\s*!\[' }) }
         }
+        $zipAsset = $null
+        if ($installer) {
+            $signature = $installer.Sig
+        } else {
+            $zipAsset = ($rel.assets | Where-Object { $_.name -eq 'Winnow.zip' } | Select-Object -First 1).browser_download_url
+            $signature = ($rel.assets | Where-Object { $_.name -eq 'Winnow.zip.sig' } | Select-Object -First 1).browser_download_url
+        }
         return [pscustomobject]@{
             Newer   = $newer
-            Version = if ($latest -eq [version]'1.7.6.1') { '1.7.6A' } else { $rel.tag_name -replace '^[vV]', '' }
+            Version = if ($latest -eq [version]'1.7.6.2') { '1.7.6B' } elseif ($installer) { $installer.Label } elseif ($latest -eq [version]'1.7.6.1') { '1.7.6A' } else { $rel.tag_name -replace '^[vV]', '' }
             Tag     = $rel.tag_name
             Url     = $rel.html_url
-            Zip     = ($rel.assets | Where-Object { $_.name -eq 'Winnow.zip' } | Select-Object -First 1).browser_download_url
-            Sig     = ($rel.assets | Where-Object { $_.name -eq 'Winnow.zip.sig' } | Select-Object -First 1).browser_download_url
+            Setup   = $installer.Setup
+            Zip     = $zipAsset
+            Sig     = $signature
             Notes   = @($notes)
         }
     } catch {
@@ -103,6 +204,7 @@ function Save-WNUpdate {
     # Downloads and unpacks the release in %TEMP%. Returns @{ Path; Hashes } (Hashes are checked again before the
     # files are installed), or $null; this copy is not touched yet.
     param([Parameter(Mandatory)]$Update)
+    if ($WN.Installer) { return (Save-WNInstallerUpdate $Update) }
     if (-not $Update.Zip) { Write-WNStatus (T 'au.failed' 'Winnow.zip' $WN.Version) Error 'Update'; return $null }
     $tmp = Join-Path $env:TEMP ("Winnow-update-" + [guid]::NewGuid().ToString('N'))
     $zip = "$tmp.zip"
@@ -132,6 +234,7 @@ function Install-WNUpdate {
     # fails, so a failed update never leaves a mix of two versions.
     param([Parameter(Mandatory)]$Update, [string]$Root = $WN.Root, $Staged)
     if ($WN.DryRun) { Write-WNStatus (T 'au.dry' $Update.Version) Dry 'Update'; return $false }
+    if ($WN.Installer) { return (Start-WNInstallerUpdate $Update $Staged) }
     $stage = if ($Staged) { $Staged } else { Save-WNUpdate $Update }
     if (-not $stage -or -not (Test-Path -LiteralPath (Join-Path $stage.Path 'Winnow.ps1') -PathType Leaf)) { return $false }
     $tmp = $stage.Path
@@ -182,8 +285,13 @@ function Get-WNLaunchArgs {
 function Restart-WNApp {
     # Starts the (updated) copy again with the same language and mode; this process should exit after it
     param([switch]$Gui)
+    if ($WN.Installer) { return }
     $mode = if ($Gui) { 'GUI' } else { 'Terminal' }
     Start-Process powershell.exe -ArgumentList (Get-WNLaunchArgs $mode -NoUpdateCheck) -WindowStyle $(if ($Gui) { 'Minimized' } else { 'Normal' })
+}
+
+function Get-WNSkipUpdateKey {
+    if ($WN.Installer) { 'SkipInstallerVersion' } else { 'SkipVersion' }
 }
 
 function Show-WNUpdatePrompt {
@@ -219,7 +327,7 @@ function Show-WNUpdatePrompt {
     }
     switch ($choice) {
         '1' { $ok = Install-WNUpdate $Update; if (-not $ok) { Wait-WNKey }; return $ok }
-        '3' { Save-WNSetting 'SkipVersion' $Update.Version; Write-WNStatus (T 'au.skipped' $Update.Version) Info 'Update'; Wait-WNKey }
+        '3' { Save-WNSetting (Get-WNSkipUpdateKey) $Update.Version; Write-WNStatus (T 'au.skipped' $Update.Version) Info 'Update'; Wait-WNKey }
     }
     return $false
 }
@@ -233,7 +341,7 @@ function Invoke-WNUpdateCheck {
     $u = Get-WNUpdateInfo
     if (-not $u) { if ($Manual) { Write-WNStatus (T 'au.offline') Warn 'Update'; Wait-WNKey }; return $false }
     if (-not $u.Newer) { if ($Manual) { Write-WNStatus (T 'au.upToDate' $WN.Version) Ok 'Update'; Wait-WNKey }; return $false }
-    if (-not $Manual -and (Get-WNSettings).SkipVersion -eq $u.Version) { return $false }
+    if (-not $Manual -and (Get-WNSettings).(Get-WNSkipUpdateKey) -eq $u.Version) { return $false }
     return (Show-WNUpdatePrompt $u)
 }
 
@@ -355,7 +463,7 @@ function Show-WNExitPrompt {
     # remembered for it. Skipped when another WinNow process takes over from these files (update restart).
     # -Owner: the window the dialogs belong to (the GUI asks while it is closing).
     param([switch]$Gui, $Owner)
-    if ($WN.Handoff) { return }
+    if ($WN.Handoff -or $WN.Installer) { return }
     $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'WinNow.lnk'
     if (-not (Test-WNTempCopy) -and (Test-Path -LiteralPath $lnk)) { return }
     $managed = Test-WNManagedCopy
@@ -366,27 +474,42 @@ function Show-WNExitPrompt {
         param($text, $buttons = 'OK', $icon = 'Information')
         if ($Owner) { [Windows.MessageBox]::Show($Owner, $text, 'WinNow', $buttons, $icon) } else { [Windows.MessageBox]::Show($text, 'WinNow', $buttons, $icon) }
     }
+    $no = if ($managed) { @{ Label = (T 'dl.delete'); Value = 'no'; Icon = 'E74D'; Hint = (T 'dl.deleteHint' (Get-WNInstallDir)) } }
+          else { @{ Label = (T 'dl.no'); Value = 'no'; Icon = 'E711'; Hint = (T 'dl.noHint') } }
+    $items = @(@{ Label = (T 'dl.shortcut'); Value = 'shortcut'; Icon = 'E71B'; Hint = (T 'dl.shortcutHint' $target) }, $no)
+    # The window has its own closing dialog: same choices, and the result is shown in it
+    if ($Gui -and (Get-Command Show-WNGuiExitDialog -ErrorAction SilentlyContinue)) {
+        $act = { param($c) Invoke-WNExitChoice $c $managed $dir }
+        # If the dialog cannot be built, the plain question below still asks
+        try { Show-WNGuiExitDialog -Owner $Owner -Title (T 'dl.title') -Text (T 'dl.text' $dir) -Items $items -KeepLabel (T 'dl.keep') -Act $act; return }
+        catch { Write-WNLog "Exit dialog failed: $($_.Exception.Message)" -Level WARN -Component 'Gui' }
+    }
     if ($Gui) {
         $msg = if ($managed) { T 'dl.gui' $dir (Get-WNInstallDir) } else { T 'dl.guiOwn' $dir }
         $choice = @{ Yes = 'shortcut'; No = 'no' }["$(& $box $msg 'YesNo' 'Question')"]
     } else {
-        $no = if ($managed) { @{ Label = (T 'dl.delete'); Value = 'no'; Hint = (T 'dl.deleteHint' (Get-WNInstallDir)) } }
-              else { @{ Label = (T 'dl.no'); Value = 'no'; Hint = (T 'dl.noHint') } }
-        $items = @(@{ Label = (T 'dl.shortcut'); Value = 'shortcut'; Hint = (T 'dl.shortcutHint' $target) }, $no)
         $choice = Show-WNMenu -Title (T 'dl.title') -Subtitle (T 'dl.text' $dir) -Items $items -BackLabel (T 'dl.keep')
     }
-    if ($choice -eq 'shortcut') {
+    $msg = Invoke-WNExitChoice $choice $managed $dir
+    if ($Gui) { if ($msg) { [void](& $box $msg) } }
+    elseif ($choice -eq 'shortcut') { Wait-WNKey }
+    elseif ($msg) { Write-WNStatus $msg Ok 'Cleanup' }
+}
+
+function Invoke-WNExitChoice {
+    # Does what the exit question chose. Returns the sentence to show the user, or $null when there is nothing to say.
+    param([string]$Choice, [bool]$Managed, [string]$Dir)
+    if ($Choice -eq 'shortcut') {
         $ok = New-WNShortcut
         if ($ok) { Save-WNSetting 'ShortcutAsked' $true }
-        if (-not $Gui) { Wait-WNKey }
-        elseif (-not $ok) { [void](& $box (T 'sc.failedGui')) }
-        elseif ($WN.DryRun) { [void](& $box (T 'sc.dryGui')) }
-        else { [void](& $box (T 'dl.shortcutDone')) }
-    } elseif ($choice -eq 'no' -and -not $managed) {
-        Save-WNSetting 'ShortcutDeclined' $dir
-    } elseif ($choice -eq 'no') {
-        Uninstall-WNLocalCopy
-        if ($Gui -and -not $WN.DryRun) { [void](& $box (T 'dl.deleting')) }
-        elseif (-not $Gui -and -not $WN.DryRun) { Write-WNStatus (T 'dl.deleting') Ok 'Cleanup' }
+        if (-not $ok) { return (T 'sc.failedGui') }
+        if ($WN.DryRun) { return (T 'sc.dryGui') }
+        return (T 'dl.shortcutDone')
     }
+    if ($Choice -eq 'no' -and -not $Managed) { Save-WNSetting 'ShortcutDeclined' $Dir; return $null }
+    if ($Choice -eq 'no') {
+        Uninstall-WNLocalCopy
+        if (-not $WN.DryRun) { return (T 'dl.deleting') }
+    }
+    return $null
 }

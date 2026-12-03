@@ -2,11 +2,11 @@
 
 [English](README.md) · **Español**
 
-<img src="docs/readme-hero-es.png" alt="WinNow Glassware con la tabla de Ajustes y el panel de selección" width="100%" />
+<img src="docs/readme-hero-176b-es.png" alt="WinNow 1.7.6B con Actualizar apps en Glassware Linux" width="100%" />
 
 <br />
 
-[![Ejecutar WinNow](https://img.shields.io/badge/Ejecutar%20WinNow-1.7.6A%20Adjustment%20Review-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#ejecútalo)
+[![Ejecutar WinNow](https://img.shields.io/badge/Ejecutar%20WinNow-1.7.6B%20Linux%20%26%20App%20Updates-0F766E?style=for-the-badge&logo=windows&logoColor=white)](#ejecútalo)
 
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-123A5C)
 ![PowerShell 5.1 | 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-123A5C)
@@ -15,7 +15,7 @@
 ![GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-123A5C)
 
 **Fuera la telemetría, la publicidad y lo que sobra; se queda lo que usas. Desde la terminal o desde una ventana.**<br />
-Cada cambio se respalda antes y se puede deshacer.
+Los ajustes de Windows se pueden simular y deshacer.
 
 ```powershell
 irm eperez98.github.io/WinNow | iex
@@ -52,9 +52,32 @@ Una línea en PowerShell lo ejecuta desde GitHub. Registros y backups viven en u
 </tr>
 </table>
 
+## Novedades de 1.7.6B
+
+- **Actualizar apps** aparece al lado de **Desinstalar programas**. Compara las versiones instaladas con las disponibles en la fuente comunitaria de WinGet. Instala la selección o actualiza toda la lista.
+- **WSL** tiene una entrada propia en el menú lateral. Consulta el estado y la versión, administra las distros instaladas o agrega otras desde el catálogo de Microsoft. Las entradas se agrupan por familia con logos y datos de versión cuando están disponibles. El panel muestra el avance de la instalación y abre la terminal de la distro al terminar. Las acciones habituales de WSL omiten los puntos de restauración de Windows.
+- **Eliminar WSL o una distro.** Usa **Estado de WSL** para instalar o desinstalar la plataforma y ver el progreso y si hace falta reiniciar. En **Distros**, abre **Más opciones → Borrar distribución** para eliminar definitivamente sus archivos, configuración y programas. La eliminación de cada distro se confirma por separado.
+
+- **Glassware Linux** incorpora una paleta verde e iconos de navegación nuevos. La edición PowerShell tiene un diálogo animado de Glassware para el acceso directo.
+- El **instalador de Windows** usa un lanzador Rust y NSIS, crea accesos directos y busca instaladores firmados en GitHub. La **edición PowerShell** usa su propio ZIP firmado.
+
+![Actualizar apps en Glassware Linux](screenshots/es/glassware-176b-updates.png)
+
+| Estado de WSL y progreso | Distribuciones instaladas |
+| --- | --- |
+| ![Controles de WSL y progreso de desinstalación](screenshots/es/glassware-176b-wsl-status.png) | ![Ubuntu y Debian en Distros](screenshots/es/glassware-176b-distros.png) |
+
+| Catálogo oficial | Diálogo del acceso directo |
+| --- | --- |
+| ![Catálogo oficial agrupado por familia](screenshots/es/glassware-176b-wsl.png) | ![Diálogo de salida con Glassware Claro](screenshots/es/glassware-176b-exit.png) |
+
+La sección **Novedades** de la app incluye diapositivas ilustradas sobre las actualizaciones, WSL y el diálogo del acceso directo.
+
+<sub>Las capturas de esta versión usan datos de ejemplo.</sub>
+
 ## Capturas
 
-**1.7.6A Adjustment Review** muestra la lista de ajustes pendientes, los que ya se aplicaron y los que se excluyen por conflicto. La simulación usa el mismo plan y el registro muestra el resultado de cada ajuste.
+**Revisión de ajustes** muestra la lista de ajustes pendientes, los que ya se aplicaron y los que se excluyen por conflicto. La simulación usa el mismo plan y el registro muestra el resultado de cada ajuste.
 
 El indicador de selección se desliza por el menú lateral y las pestañas. Las páginas entran en horizontal y los interruptores se comprimen brevemente al cambiar de estado. Las animaciones siguen la configuración de Windows.
 
@@ -109,7 +132,7 @@ La app abre en **Inicio**. Abre **Ajustes** para revisar los cambios. La barra i
 <details>
 <summary><b>Apps</b></summary>
 
-- **Gestor de apps**: un catálogo de 376 apps más **todo winget**: escribe un nombre, como Steam, y WinNow lo busca en todo winget. Instalar, desinstalar, etiquetas de instaladas, **actualizar todo** y **ver las actualizaciones disponibles** antes. Chocolatey como respaldo.
+- **Gestor de apps**: un catálogo de 376 apps más **todo winget**: escribe un nombre, como Steam, y WinNow lo busca en todo winget. Instalar, desinstalar, etiquetas de instaladas, Chocolatey como respaldo.
 - **Desinstalar programas**: todos los programas de escritorio (la misma lista de Configuración > Aplicaciones) y las apps de la Microsoft Store. Los MSI y los desinstaladores silenciosos corren sin ventanas; el resto abre su propio asistente y WinNow comprueba el resultado.
 </details>
 
@@ -154,10 +177,12 @@ irm eperez98.github.io/WinNow | iex
 ```
 
 1. El lanzador descarga la última versión y su firma, verifica el ZIP y lo extrae en una carpeta única bajo `%TEMP%`. Solicita permisos de administrador cuando corresponde.
-2. La primera vez, elige **EN** o **ES**, la ventana o la terminal, y Claro u Oscuro. Después WinNow abre directo en lo que elegiste.
+2. La primera vez, elige **EN** o **ES**, la ventana o la terminal, y un tema de Glassware. Después WinNow abre directo en lo que elegiste.
 3. Para mirar primero, activa el **modo simulación** (`M` en la terminal, la casilla en la ventana).
 
-**Sin conexión:** descarga `Winnow.zip` desde [Releases](https://github.com/eperez98/WinNow/releases/latest), extráelo y ejecuta `Launch.bat` como administrador.
+**Instalador de Windows (x64).** Ejecuta [WinNow-1.7.6.2-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.2/WinNow-1.7.6.2-x64-setup.exe) de esta versión. El instalador crea el acceso directo. La app busca nuevos instaladores firmados en GitHub.
+
+**ZIP de PowerShell:** descarga `Winnow.zip` desde [Releases](https://github.com/eperez98/WinNow/releases/latest), extráelo y ejecuta `Launch.bat` como administrador.
 
 **Requisitos:** Windows 10 (19041+) u 11, Windows PowerShell 5.1 o PowerShell 7, permisos de administrador para cambios reales. winget para el Gestor de apps. Internet solo para actualizaciones e instalar apps.
 

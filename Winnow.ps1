@@ -204,6 +204,7 @@ if ($launch) {
     if ($launch.Checked) { $NoUpdateCheck = $true }
     if ($launch.Mode -eq 'update') {
         if (Install-WNUpdate $launch.Update) {
+            if ($WN.Installer) { Set-WNCursor $true; exit 0 }
             # The updated copy opens the launcher again, without checking a second time
             $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $WN.Root 'Winnow.ps1')`"", '-Lang', $WN.Lang, '-NoUpdateCheck')
             if ($WN.DryRun) { $a += '-DryRun' }
@@ -228,7 +229,7 @@ if ($launch) {
 # Every start: newer release on GitHub? (quiet when offline or up to date). First start: offer the shortcut;
 # a copy downloaded by the one-line launcher asks on exit instead (shortcut, or remove WinNow's files).
 if (-not $NoUpdateCheck -and (Invoke-WNUpdateCheck)) { Restart-WNApp; exit 0 }
-if (-not (Get-WNSettings).ShortcutAsked -and -not (Test-WNTempCopy)) { Show-WNShortcutOffer }
+if (-not $WN.Installer -and -not (Get-WNSettings).ShortcutAsked -and -not (Test-WNTempCopy)) { Show-WNShortcutOffer }
 
 try {
     while ($true) {
@@ -258,7 +259,8 @@ try {
             @{ Label = (T 'pf.menuTitle'); Value = 'profiles'; Hint = (T 'pf.sub'); Hotkey = 'p' }
             @{ Label = (T 'about.title'); Value = 'about'; Hint = (T 'about.subtitle'); Hotkey = 'a' }
             @{ Label = (T 'main.update'); Value = 'update'; Hint = (T 'main.updateHint'); Hotkey = 'u' }
-            @{ Label = (T 'main.shortcut'); Value = 'shortcut'; Hint = (T 'main.shortcutHint'); Hotkey = 'k' }
+            @{ Label = (T 'wsl.title'); Value = 'wsl'; Hint = (T 'wsl.subtitle') }
+            if (-not $WN.Installer) { @{ Label = (T 'main.shortcut'); Value = 'shortcut'; Hint = (T 'main.shortcutHint'); Hotkey = 'k' } }
             @{ Label = (T 'lang.menu'); Value = 'lang'; Hint = (T 'lang.menuHint'); Hotkey = 'i' }
             @{ Label = (T 'main.sim' $sim); Value = 'sim'; Hint = (T 'main.simHint'); Hotkey = 'm' }
         )
@@ -284,6 +286,7 @@ try {
             'backups'  { Show-WNBackupsMenu }
             'gui'      { Start-WNGuiProcess; Write-WNStatus (T 'main.guiOpened') Ok }
             'update'   { if (Invoke-WNUpdateCheck -Manual) { Restart-WNApp; exit 0 } }
+            'wsl'      { Show-WNWslMenu }
             'shortcut' { Write-WNHeader (T 'main.shortcut'); [void](New-WNShortcut); Save-WNSetting 'ShortcutAsked' $true; Wait-WNKey }
             'info'     { Show-WNSystemInfo }
             'profiles' { Show-WNProfilesMenu }
