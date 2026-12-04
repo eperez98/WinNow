@@ -986,7 +986,7 @@
     "wsl.uninstallStillInstalled": "Windows still reports the WSL package installed.",
     "wsl.disablingFeature": "Disabling the Windows Subsystem for Linux optional feature…",
     "news.wsl176b.t": "Install, manage and remove WSL",
-    "news.wsl176b.x": "Install the platform using wsl --install. The WSL status card shows uninstall steps, verifies the result and reports whether Windows needs a restart. Use Distros for terminal, power and deletion controls.",
+    "news.wsl176b.x": "Install WSL with wsl --install in a Windows console. The status card shows the result, reboot requirements and uninstall steps. Use Distros for terminal, power and deletion controls.",
     "news.exit176b.t": "A new desktop shortcut dialog",
     "news.exit176b.x": "The PowerShell edition uses your Glassware theme for its exit dialog. Choose whether to create a desktop shortcut or decide later. The Windows installer creates its own shortcut during setup.",
     "wsl.checkingPackage": "Checking the installed WSL package…",
@@ -1002,7 +1002,9 @@
     "wsl.operationStarted": "Starting {0}…",
     "wsl.noResult": "Windows returned no operation result.",
     "au.sameBuild": "A revised build of WinNow {0} is available.",
-    "au.packageChanged": "The package changed after the update check. Check for updates again."
+    "au.packageChanged": "The package changed after the update check. Check for updates again.",
+    "wsl.installConsole": "Running wsl --install in a Windows console. Follow the prompts in that window.",
+    "wsl.installUnconfirmed": "The installer finished. Windows has not confirmed WSL is ready yet."
   },
   "es": {
     "lang.title": "Language / Idioma",
@@ -1991,7 +1993,7 @@
     "wsl.uninstallStillInstalled": "Windows sigue detectando el paquete de WSL instalado.",
     "wsl.disablingFeature": "Desactivando la característica opcional Subsistema de Windows para Linux…",
     "news.wsl176b.t": "Instala, administra y elimina WSL",
-    "news.wsl176b.x": "Instala la plataforma con wsl --install. Estado de WSL muestra los pasos de desinstalación, verifica el resultado e indica si Windows necesita reiniciar. Abre Distros para usar la terminal, controlar o borrar cada distribución.",
+    "news.wsl176b.x": "Instala WSL con wsl --install en una consola de Windows. El panel de estado muestra el resultado, si hace falta reiniciar y los pasos de desinstalación. Abre Distros para usar la terminal, controlar o borrar cada distribución.",
     "news.exit176b.t": "Nuevo diálogo del acceso directo",
     "news.exit176b.x": "El diálogo de salida de la edición PowerShell usa tu tema Glassware. Elige si quieres crear un acceso directo o decidir después. El instalador de Windows crea el suyo durante la instalación.",
     "wsl.checkingPackage": "Consultando el paquete de WSL…",
@@ -2007,6 +2009,8 @@
     "wsl.operationStarted": "Iniciando {0}…",
     "wsl.noResult": "Windows no devolvió el resultado de la operación.",
     "au.sameBuild": "Hay una compilación revisada de WinNow {0}.",
-    "au.packageChanged": "El paquete cambió después de la búsqueda. Vuelve a buscar actualizaciones."
+    "au.packageChanged": "El paquete cambió después de la búsqueda. Vuelve a buscar actualizaciones.",
+    "wsl.installConsole": "Ejecutando wsl --install en una consola de Windows. Sigue las indicaciones en esa ventana.",
+    "wsl.installUnconfirmed": "El instalador terminó. Windows aún no confirma que WSL esté listo."
   }
 }

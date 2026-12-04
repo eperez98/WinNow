@@ -1,8 +1,8 @@
 1 ICON "Winnow.ico"
 
 1 VERSIONINFO
- FILEVERSION 1,7,6,3
- PRODUCTVERSION 1,7,6,3
+ FILEVERSION 1,7,6,4
+ PRODUCTVERSION 1,7,6,4
  FILEFLAGSMASK 0x3fL
  FILEOS 0x40004L
  FILETYPE 1
@@ -13,7 +13,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Eperez98\0"
             VALUE "FileDescription", "WinNow Windows launcher\0"
-            VALUE "FileVersion", "1.7.6.3\0"
+            VALUE "FileVersion", "1.7.6.4\0"
             VALUE "OriginalFilename", "WinNow.exe\0"
             VALUE "ProductName", "WinNow\0"
             VALUE "ProductVersion", "1.7.6B\0"

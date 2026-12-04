@@ -57,7 +57,7 @@ One line in PowerShell runs it from GitHub. Logs and backups live in an admin-on
 - **Build-aware updates.** WinNow verifies signed build information and can offer an update for changed app files even when the displayed version stays at 1.7.6B.
 - **Update Apps** sits beside **Uninstall programs**. Compare installed and available versions from the WinGet community source, then install the selected updates or update the entire list.
 - **WSL** has its own sidebar entry. See the platform status and version, manage registered distros, or install from Microsoft's live catalog. The catalog groups entries by distro family and shows logos and release details when available. Installations show progress inline and open the distro's terminal after success. Routine WSL actions skip Windows restore points.
-- **Remove WSL or a distro.** Use **WSL status** to install the platform with `wsl --install`, including the default distribution, or to uninstall it. The same card shows progress, confirmation and whether Windows needs a restart. In **Distros**, open **More options → Delete distribution** to permanently delete that distro’s files, settings, and software. Uninstalling the platform leaves distro removal as a separate action.
+- **Remove WSL or a distro.** Use **WSL status** to install the platform with `wsl --install`, including the default distribution, or to uninstall it. Installation opens a Windows console for prompts. The same card shows progress, confirmation and whether Windows needs a restart. In **Distros**, open **More options → Delete distribution** to permanently delete that distro’s files, settings, and software. Uninstalling the platform leaves distro removal as a separate action.
 
 - **Glassware Linux** adds a green palette and new navigation icons. The PowerShell edition uses an animated Glassware shortcut dialog when it closes.
 - The **Windows installer** uses a Rust launcher and NSIS, creates desktop and Start menu shortcuts, and checks GitHub for signed setup updates. The **PowerShell edition** uses its own signed ZIP.
@@ -172,7 +172,7 @@ irm eperez98.github.io/WinNow | iex
 2. The first time, pick **EN** or **ES**, the window or the terminal, and a Glassware theme. After that WinNow opens straight in your choice.
 3. To look around first, turn on **simulation mode** (`M` in the terminal, the checkbox in the window).
 
-**Windows installer (x64).** Run [WinNow-1.7.6.3-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.3/WinNow-1.7.6.3-x64-setup.exe) from this release. Setup creates the desktop shortcut. The app checks for future signed setup EXEs on GitHub.
+**Windows installer (x64).** Run [WinNow-1.7.6.4-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.4/WinNow-1.7.6.4-x64-setup.exe) from this release. Setup creates the desktop shortcut. The app checks for future signed setup EXEs on GitHub.
 
 **PowerShell ZIP:** download `Winnow.zip` from [Releases](https://github.com/eperez98/WinNow/releases/latest), extract it and run `Launch.bat` as administrator.
 

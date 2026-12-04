@@ -15,7 +15,7 @@ function Initialize-WNContext {
     $global:WN = [ordered]@{
         Name             = 'WinNow'
         Version          = '1.7.6B'
-        BuildVersion     = '1.7.6.3'
+        BuildVersion     = '1.7.6.4'
         Channel          = 'Linux & App Updates'
         GuiVersion       = '1.7.6B'
         GuiChannel       = 'Linux & App Updates'

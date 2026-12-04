@@ -380,7 +380,7 @@ function Test-WNGuiNewsDue {
     $settings = Get-WNSettings
     $seen = ConvertTo-WNVersion $settings.NewsSeen
     if ($seen -and $seen -gt (ConvertTo-WNVersion $WN.Version)) { return $false }
-    return $settings.NewsRevision -ne "$($WN.Version)/4"
+    return $settings.NewsRevision -ne "$($WN.Version)/5"
 }
 
 function New-WNGuiNewsSlide {
@@ -502,7 +502,7 @@ function Hide-WNGuiNews {
     $g = $script:WNGui
     if (-not $g.News) { return }
     Save-WNSetting 'NewsSeen' $WN.Version
-    Save-WNSetting 'NewsRevision' "$($WN.Version)/4"
+    Save-WNSetting 'NewsRevision' "$($WN.Version)/5"
     $out = New-Object Windows.Media.Animation.DoubleAnimation 0, ([Windows.Duration][TimeSpan]::FromMilliseconds(180))
     $out.Add_Completed({ $l = $script:WNGui.News; if ($l) { $script:WNGui.Window.FindName('Root').Children.Remove($l.Layer); $script:WNGui.News = $null } })
     $g.News.Layer.BeginAnimation([Windows.UIElement]::OpacityProperty, $out)

@@ -57,7 +57,7 @@ Una línea en PowerShell lo ejecuta desde GitHub. Registros y backups viven en u
 - **Actualizaciones por compilación.** WinNow verifica los datos firmados y ofrece una actualización cuando cambian los archivos de la app, incluso si la versión visible sigue siendo 1.7.6B.
 - **Actualizar apps** aparece al lado de **Desinstalar programas**. Compara las versiones instaladas con las disponibles en la fuente comunitaria de WinGet. Instala la selección o actualiza toda la lista.
 - **WSL** tiene una entrada propia en el menú lateral. Consulta el estado y la versión, administra las distros instaladas o agrega otras desde el catálogo de Microsoft. Las entradas se agrupan por familia con logos y datos de versión cuando están disponibles. El panel muestra el avance de la instalación y abre la terminal de la distro al terminar. Las acciones habituales de WSL omiten los puntos de restauración de Windows.
-- **Eliminar WSL o una distro.** Usa **Estado de WSL** para instalar la plataforma y su distribución predeterminada con `wsl --install`, o para desinstalarla. El panel muestra el progreso, el resultado y si hace falta reiniciar. En **Distros**, abre **Más opciones → Borrar distribución** para eliminar definitivamente sus archivos, configuración y programas. La eliminación de cada distro se confirma por separado.
+- **Eliminar WSL o una distro.** Usa **Estado de WSL** para instalar la plataforma y su distribución predeterminada con `wsl --install`, o para desinstalarla. La instalación abre una consola de Windows para las indicaciones. El panel muestra el progreso, el resultado y si hace falta reiniciar. En **Distros**, abre **Más opciones → Borrar distribución** para eliminar definitivamente sus archivos, configuración y programas. La eliminación de cada distro se confirma por separado.
 
 - **Glassware Linux** incorpora una paleta verde e iconos de navegación nuevos. La edición PowerShell tiene un diálogo animado de Glassware para el acceso directo.
 - El **instalador de Windows** usa un lanzador Rust y NSIS, crea accesos directos y busca instaladores firmados en GitHub. La **edición PowerShell** usa su propio ZIP firmado.
@@ -181,7 +181,7 @@ irm eperez98.github.io/WinNow | iex
 2. La primera vez, elige **EN** o **ES**, la ventana o la terminal, y un tema de Glassware. Después WinNow abre directo en lo que elegiste.
 3. Para mirar primero, activa el **modo simulación** (`M` en la terminal, la casilla en la ventana).
 
-**Instalador de Windows (x64).** Ejecuta [WinNow-1.7.6.3-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.3/WinNow-1.7.6.3-x64-setup.exe) de esta versión. El instalador crea el acceso directo. La app busca nuevos instaladores firmados en GitHub.
+**Instalador de Windows (x64).** Ejecuta [WinNow-1.7.6.4-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.7.6.4/WinNow-1.7.6.4-x64-setup.exe) de esta versión. El instalador crea el acceso directo. La app busca nuevos instaladores firmados en GitHub.
 
 **ZIP de PowerShell:** descarga `Winnow.zip` desde [Releases](https://github.com/eperez98/WinNow/releases/latest), extráelo y ejecuta `Launch.bat` como administrador.
 

@@ -31,6 +31,34 @@ function Invoke-WNWslNative {
     return $LASTEXITCODE
 }
 
+function Invoke-WNWslInstall {
+    $exe = Get-WNWslExecutable
+    if (-not $exe) { return [pscustomobject]@{ Code = -1; Text = (T 'wsl.unavailable') } }
+
+    # The inbox WSL installer needs a console and may prompt during first-run setup.
+    $process = $null
+    try {
+        $process = Start-Process -FilePath $exe -ArgumentList '--install' -WindowStyle Normal -PassThru -ErrorAction Stop
+        $step = T 'wsl.installConsole'
+        Write-Host $step
+        [void]$process.Handle
+        $process.WaitForExit()
+        $code = $process.ExitCode
+        $unconfirmed = $false
+        if ($code -in 1641,3010) { $summary = T 'wsl.restart' }
+        elseif ($code -eq 0) {
+            $status = Get-WNWslStatus
+            $unconfirmed = $status.State -ne 'Installed'
+            $summary = if ($unconfirmed) { T 'wsl.installUnconfirmed' } else { T 'wsl.stateInstalled' }
+        } else { $summary = T 'wsl.failed' (T 'wsl.actionInstallWsl') $code }
+        return [pscustomobject]@{ Code = $code; Text = ($step, $summary -join [Environment]::NewLine); Unconfirmed = $unconfirmed }
+    } catch {
+        return [pscustomobject]@{ Code = -1; Text = $_.Exception.Message }
+    } finally {
+        if ($process) { $process.Dispose() }
+    }
+}
+
 function Invoke-WNWslAction {
     param(
         [Parameter(Mandatory)][ValidateSet('Status','Online','InstallWsl','UninstallWsl','InstallDistro','RemoveDistro','Open','QuickUpdate','UpdateWsl','Default','Start','Stop','Shutdown')][string]$Action,
@@ -54,6 +82,12 @@ function Invoke-WNWslAction {
         if ($report.Code -in 1641,3010) { Write-WNStatus (T 'wsl.restart') Info 'WSL' }
         elseif ($report.Code -eq 0) { Write-WNStatus (T 'wsl.done' (T "wsl.action$Action")) Ok 'WSL' }
         else { Write-WNStatus (T 'wsl.failed' (T "wsl.action$Action") $report.Code) Error 'WSL' }
+        return
+    }
+    if ($Action -eq 'InstallWsl') {
+        $report = Invoke-WNWslInstall
+        if ($report.Text) { Write-Host $report.Text }
+        if ($report.Code -notin 0,1641,3010) { Write-WNStatus (T 'wsl.failed' (T 'wsl.actionInstallWsl') $report.Code) Error 'WSL' }
         return
     }
     $update = @'
@@ -84,7 +118,6 @@ exec "${SHELL:-/bin/sh}" -l
     $parameters = switch ($Action) {
         Status { '--status' }
         Online { '--list', '--online' }
-        InstallWsl { '--install' }
         InstallDistro { '--install', '--distribution', $Distribution, '--no-launch' }
         Open { '--distribution', $Distribution, '--cd', '~' }
         QuickUpdate { '--distribution', $Distribution, '--cd', '~', '--exec', 'sh', '-c', $update }
@@ -113,7 +146,6 @@ exec "${SHELL:-/bin/sh}" -l
     $code = Invoke-WNWslNative -Path $exe -Parameters $parameters
     if ($code -eq 0) {
         Write-WNStatus (T 'wsl.done' (T "wsl.action$Action")) Ok 'WSL'
-        if ($Action -eq 'InstallWsl') { Write-WNStatus (T 'wsl.restart') Info 'WSL' }
         if ($Action -eq 'InstallDistro') { Start-Process -FilePath $exe -ArgumentList (ConvertTo-WNWslArguments @('--distribution',$Distribution)) -ErrorAction Stop }
     } else {
         Write-WNStatus (T 'wsl.failed' (T "wsl.action$Action") $code) Error 'WSL'
@@ -516,9 +548,9 @@ function Start-WNGuiWslOperation {
         if ($action -in 'UninstallWsl','RemoveDistro') { return (Invoke-WNWslRemoval $action $name -Stream) }
         if ($dry) { return [pscustomobject]@{ Code = 0; Text = (T 'wsl.sim' (T "wsl.action$action") $name); Simulated = $true } }
         if (-not (Test-WNCanChange)) { return [pscustomobject]@{ Code = -1; Text = (T 'wsl.admin') } }
+        if ($action -eq 'InstallWsl') { return (Invoke-WNWslInstall) }
         $parameters = switch ($action) {
-            InstallWsl { '--install' }
-            UpdateWsl { '--update' }
+                UpdateWsl { '--update' }
             Shutdown { '--shutdown' }
             InstallDistro { '--install','--distribution',$name,'--no-launch' }
         }
@@ -539,6 +571,7 @@ function Start-WNGuiWslOperation {
         $operation = $g.WslProgressTitle.Text
         $summary = if ($r -and $r.Simulated) { T 'title.sim' }
             elseif ($r -and $r.Code -in 1641,3010) { T 'wsl.restart' }
+            elseif ($r -and $r.Unconfirmed) { T 'wsl.installUnconfirmed' }
             elseif ($r -and $r.Code -eq 0) { T 'wsl.completed' }
             elseif ($r) { T 'wsl.failed' $operation $r.Code }
             else { T 'wsl.noResult' }

@@ -34,7 +34,7 @@ $rc = Get-ChildItem -LiteralPath $kits -Directory |
     Select-Object -First 1
 if (-not $rc) { throw 'Windows SDK resource compiler (rc.exe) was not found.' }
 
-$setupName = 'WinNow-1.7.6.3-x64-setup.exe'
+$setupName = 'WinNow-1.7.6.4-x64-setup.exe'
 $destination = Join-Path $out $setupName
 if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath "$destination.sig")) { throw "Output already exists: $destination" }
 
