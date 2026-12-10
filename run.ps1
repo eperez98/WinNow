@@ -1,4 +1,4 @@
-﻿<#
+<#
     WinNow one-line launcher:
 
         irm eperez98.github.io/WinNow | iex
