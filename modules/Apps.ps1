@@ -1,4 +1,4 @@
-# modules/Apps.ps1
+﻿# modules/Apps.ps1
 # App Manager: install / uninstall / upgrade from the catalog with winget (Chocolatey fallback).
 
 $script:WingetCommon = @('--accept-source-agreements', '--disable-interactivity')

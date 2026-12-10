@@ -1,4 +1,4 @@
-# core/Common.ps1
+﻿# core/Common.ps1
 # Shared state, logging, environment detection and small helpers.
 
 function Initialize-WNContext {
@@ -14,11 +14,11 @@ function Initialize-WNContext {
 
     $global:WN = [ordered]@{
         Name             = 'WinNow'
-        Version          = '1.7.6B'
-        BuildVersion     = '1.7.6.4'
-        Channel          = 'Linux & App Updates'
-        GuiVersion       = '1.7.6B'
-        GuiChannel       = 'Linux & App Updates'
+        Version          = '1.8A'
+        BuildVersion     = '1.8.0.1'
+        Channel          = 'Trusted Updates'
+        GuiVersion       = '1.8A'
+        GuiChannel       = 'Trusted Updates'
         Author           = 'ErickP (Eperez98)'
         Repo             = 'https://github.com/eperez98/WinNow'
         Donate           = 'https://www.paypal.com/donate/?business=erapc%40outlook.com&currency_code=USD'
@@ -36,6 +36,8 @@ function Initialize-WNContext {
         Gui              = $false
         Handoff          = $false
         RestorePointDone = $false
+        # Every backup of this run carries it, so the whole session can be undone later
+        Session          = '{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date), $PID
         ErrorCount       = 0
         Config           = @{}
         Cache            = @{}

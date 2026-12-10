@@ -1,4 +1,4 @@
-# core/I18n.ps1
+﻿# core/I18n.ps1
 # English / Spanish UI. Strings live in config/i18n.json; tweak, service and preset texts in
 # config/catalog.es.json are laid over the English catalog when Spanish is selected.
 

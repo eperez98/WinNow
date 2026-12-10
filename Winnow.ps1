@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     WinNow - Windows 10/11 optimization, debloat and maintenance toolkit for the terminal.
 
@@ -245,21 +245,22 @@ try {
             @{ Label = (T 'main.apps'); Value = 'apps'; Hint = (T 'main.appsHint' @($WN.Config.apps).Count) }
             @{ Label = (T 'main.uninstall'); Value = 'uninstall'; Hint = (T 'main.uninstallHint') }
             @{ Separator = $true; Label = (T 'main.secMaintain') }
-            @{ Label = (T 'main.repair'); Value = 'repair'; Hint = (T 'main.repairHint') }
             @{ Label = (T 'main.updates'); Value = 'updates'; Hint = (T 'main.updatesHint') }
+            @{ Label = (T 'main.repair'); Value = 'repair'; Hint = (T 'main.repairHint') }
             @{ Label = (T 'main.backups'); Value = 'backups'; Hint = (T 'main.backupsHint') }
+            @{ Label = (T 'pf.menuTitle'); Value = 'profiles'; Hint = (T 'pf.sub'); Hotkey = 'p' }
             @{ Separator = $true; Label = (T 'main.secNetwork') }
             @{ Label = (T 'main.dns'); Value = 'dns'; Hint = (T 'main.dnsHint'); Hotkey = 'd' }
             @{ Label = (T 'main.hosts'); Value = 'hosts'; Hint = (T 'main.hostsHint'); Hotkey = 'h' }
             @{ Separator = $true; Label = (T 'main.secSystem') }
             @{ Label = (T 'main.info'); Value = 'info'; Hint = (T 'main.infoHint'); Hotkey = 'y' }
+            @{ Label = (T 'wsl.title'); Value = 'wsl'; Hint = (T 'wsl.subtitle') }
             @{ Label = (T 'main.logs'); Value = 'logs'; Hint = $WN.LogFile; Hotkey = 'l' }
             @{ Separator = $true; Label = (T 'main.secTool') }
             @{ Label = (T 'main.gui'); Value = 'gui'; Hint = (T 'main.guiHint'); Hotkey = 'g' }
-            @{ Label = (T 'pf.menuTitle'); Value = 'profiles'; Hint = (T 'pf.sub'); Hotkey = 'p' }
             @{ Label = (T 'about.title'); Value = 'about'; Hint = (T 'about.subtitle'); Hotkey = 'a' }
+            @{ Label = (T 'about.donate'); Value = 'donate'; Hint = (T 'about.donateTip'); Hotkey = 'v' }
             @{ Label = (T 'main.update'); Value = 'update'; Hint = (T 'main.updateHint'); Hotkey = 'u' }
-            @{ Label = (T 'wsl.title'); Value = 'wsl'; Hint = (T 'wsl.subtitle') }
             if (-not $WN.Installer) { @{ Label = (T 'main.shortcut'); Value = 'shortcut'; Hint = (T 'main.shortcutHint'); Hotkey = 'k' } }
             @{ Label = (T 'lang.menu'); Value = 'lang'; Hint = (T 'lang.menuHint'); Hotkey = 'i' }
             @{ Label = (T 'main.sim' $sim); Value = 'sim'; Hint = (T 'main.simHint'); Hotkey = 'm' }
@@ -286,11 +287,12 @@ try {
             'backups'  { Show-WNBackupsMenu }
             'gui'      { Start-WNGuiProcess; Write-WNStatus (T 'main.guiOpened') Ok }
             'update'   { if (Invoke-WNUpdateCheck -Manual) { Restart-WNApp; exit 0 } }
-            'wsl'      { Show-WNWslMenu }
             'shortcut' { Write-WNHeader (T 'main.shortcut'); [void](New-WNShortcut); Save-WNSetting 'ShortcutAsked' $true; Wait-WNKey }
             'info'     { Show-WNSystemInfo }
             'profiles' { Show-WNProfilesMenu }
             'about'    { Show-WNAbout }
+            'donate'   { Write-WNHeader (T 'about.donate'); Start-Process $WN.Donate; Write-WNStatus (T 'about.donateLine' $WN.Donate) Info; Wait-WNKey }
+            'wsl'      { Show-WNWslMenu }
             'logs'     { Show-WNLogsMenu }
             'lang'     { $l = if ($WN.Lang -eq 'es') { 'en' } else { 'es' }; Set-WNLanguage $l; Save-WNSetting 'Lang' $l; Initialize-WNConsole }
             'sim' {

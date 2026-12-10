@@ -37,7 +37,7 @@ fn main() {
     // Join a caller's console when invoked from the command line.
     let attached = !graphical && unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } != 0;
     if args.len() == 1 && is_arg(&args[0], "--version") {
-        let _ = writeln!(io::stdout(), "WinNow 1.7.6B - Linux & App Updates");
+        let _ = writeln!(io::stdout(), "WinNow 1.8A - Trusted Updates");
         return;
     }
 

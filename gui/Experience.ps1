@@ -1,4 +1,4 @@
-# gui/Experience.ps1
+﻿# gui/Experience.ps1
 # Glassware palettes share the same surfaces and use separate accents for primary actions and text.
 $glassware = @{
     Linux = @{
@@ -358,6 +358,7 @@ $script:WNNewsByVersion = [ordered]@{
     '1.7.2' = @('upgrade')
     '1.7.3' = @('glassware')
     '1.7.4A' = @('glasswarePolish')
+    '1.8A' = @('wsl', 'history', 'trusted', 'linuxRelease', 'exit176b')
     '1.7.6B' = @('linuxRelease', 'wsl176b', 'exit176b')
     '1.7.6A' = @('adjustmentPlan')
 }

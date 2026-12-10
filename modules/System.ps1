@@ -158,6 +158,25 @@ function Remove-WNBackupFile {
     catch { Write-WNStatus (T 'bkm.delFail' (Split-Path $File -Leaf) $_.Exception.Message) Error 'Backup' }
 }
 
+function Show-WNSessionHistory {
+    while ($true) {
+        $sessions = @(Get-WNSessions | Select-Object -First 9)
+        if (-not $sessions.Count) { Write-WNHeader (T 'hist.title'); Write-WNStatus (T 'hist.none') Info; Wait-WNKey; return }
+        $n = 0
+        $items = @(foreach ($s in $sessions) {
+            $n++
+            @{ Label = (T 'hist.item' $s.Started @($s.Backups).Count); Value = $s.Id; Hotkey = "$n"; Hint = ($s.Labels -join ', ') }
+        })
+        $choice = Show-WNMenu -Title (T 'hist.title') -Subtitle (T 'hist.sub') -Items $items
+        if (-not $choice) { return }
+        $s = $sessions | Where-Object Id -eq $choice | Select-Object -First 1
+        Write-WNHeader (T 'hist.title')
+        foreach ($l in $s.Labels) { Write-Host "  - $l" }
+        if ((Test-WNCanChange) -and (Read-WNConfirm (T 'hist.undoAsk' $s.Started @($s.Backups).Count))) { Undo-WNSession -Session $s }
+        Wait-WNKey
+    }
+}
+
 function Show-WNBackupsMenu {
     while ($true) {
         $backups = @(Get-WNBackups | Select-Object -First 40)
@@ -169,6 +188,7 @@ function Show-WNBackupsMenu {
             @{ Label = (T 'bkm.rpOld'); Value = 'rpold'; Hotkey = 'o'; Hint = (T 'bkm.rpOldHint') }
             @{ Label = (T 'bkm.rpAll'); Value = 'rpall'; Hotkey = 'x'; Hint = (T 'bkm.rpAllHint') }
             @{ Separator = $true; Label = (T 'bkm.secBackups') }
+            @{ Label = (T 'hist.menu'); Value = 'hist'; Hotkey = 'h'; Hint = (T 'hist.menuHint') }
             @{ Label = (T 'bkm.bDel'); Value = 'bdel'; Hotkey = 'd'; Hint = (T 'bkm.bDelHint') }
             @{ Label = (T 'bkm.folder'); Value = 'folder'; Hotkey = 'f'; Hint = (Get-WNBackupDir) }
             @{ Separator = $true; Label = (T 'bkm.secRestore' $backups.Count) }
@@ -191,6 +211,7 @@ function Show-WNBackupsMenu {
             'rpold'  { Remove-WNRestorePoints -Mode Oldest }
             'rpall'  { Remove-WNRestorePoints -Mode All }
             'bdel'   { Remove-WNBackupFiles }
+            'hist'   { Show-WNSessionHistory }
             'folder' { Start-Process explorer.exe (Get-WNBackupDir) }
             'b:*' {
                 $b = $backups | Where-Object { $_.File -eq $choice.Substring(2) } | Select-Object -First 1

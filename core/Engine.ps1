@@ -285,6 +285,7 @@ function New-WNBackup {
         Version  = 1
         Created  = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         Label    = $Label
+        Session  = $WN.Session
         Computer = $env:COMPUTERNAME
         Items    = @($Items)
         Registry = @($reg)
@@ -339,6 +340,29 @@ function Get-WNBackups {
             try { $d = Get-Content $_.FullName -Raw | ConvertFrom-Json } catch { return }
             $d | Add-Member -NotePropertyName File -NotePropertyValue $_.FullName -PassThru
         }
+}
+
+function Get-WNSessions {
+    # Backups grouped by the run that made them, newest first: @{ Id; Started; Labels; Backups (newest first) }.
+    # Backups from before 1.8 have no session and stay in the plain backup list.
+    @(Get-WNBackups | Where-Object { $_.Session }) | Group-Object Session | ForEach-Object {
+        $b = @($_.Group | Sort-Object Created -Descending)
+        [pscustomobject]@{
+            Id      = $_.Name
+            Started = ($b | Select-Object -Last 1).Created
+            Labels  = @($b | Sort-Object Created | ForEach-Object Label | Select-Object -Unique)
+            Backups = $b
+        }
+    } | Sort-Object Started -Descending
+}
+
+function Undo-WNSession {
+    # Restores every backup of one session, newest first, so each item ends as it was before the session
+    param([Parameter(Mandatory)]$Session)
+    if (-not (Test-WNCanChange)) { return }
+    Write-WNLog "Undo session $($Session.Id): $(@($Session.Backups).Count) backups" -Component 'Backup'
+    foreach ($b in @($Session.Backups)) { Restore-WNBackup -Backup $b }
+    Write-WNStatus (T 'hist.undone' $Session.Started) Ok 'Backup'
 }
 
 function Restore-WNBackup {

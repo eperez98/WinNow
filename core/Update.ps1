@@ -213,6 +213,7 @@ function Get-WNUpdateInfo {
             Sort-Object -Descending | Select-Object -First 1
         $display = if ($latest -and $latest.Major -eq 1 -and $latest.Minor -eq 7 -and $latest.Build -eq 6 -and $latest.Revision -ge 2) { '1.7.6B' }
             elseif ($latest -eq [version]'1.7.6.1') { '1.7.6A' }
+            elseif ($latest -and $latest.Major -eq 1 -and $latest.Minor -eq 8 -and $latest.Build -in 0..3 -and $latest.Revision -eq 1) { '1.8' + 'ABCD'[$latest.Build] }
             elseif ($installer) { $installer.Label }
             else { $rel.tag_name -replace '^[vV]', '' }
         $manifest = if ($latest -and $current -and $latest -ge $current) {

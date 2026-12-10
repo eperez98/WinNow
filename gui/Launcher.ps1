@@ -1,4 +1,4 @@
-# gui/Launcher.ps1
+﻿# gui/Launcher.ps1
 # Start window: a short boot animation with a soft chime, then straight into the saved mode (the graphical
 # interface by default). The first start asks instead: language (EN | ES), Graphical interface or Terminal, and
 # Light or Dark. While the animation runs it asks GitHub for a newer release; when there is one, the cards come up

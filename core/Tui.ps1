@@ -4,7 +4,7 @@
 
 function Initialize-WNConsole {
     try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-    try { $Host.UI.RawUI.WindowTitle = "$($WN.Name) $($WN.Version) $($WN.Channel)$(if ($WN.DryRun) { T 'title.sim' })" } catch { }
+    try { $Host.UI.RawUI.WindowTitle = "$($WN.Name) $($WN.Version) $($WN.Channel) - Terminal Rethinked$(if ($WN.DryRun) { T 'title.sim' })" } catch { }
 }
 
 function Get-WNConsoleSize {
@@ -36,30 +36,39 @@ function Write-WNSegments {
     if ($FillBg) { Write-Host $pad -BackgroundColor $FillBg } else { Write-Host $pad }
 }
 
-# Logo: the mark (a W with grains falling through it, as on Winnow_logo.png) next to the name.
-$script:WNMark = @(
-    @(' \\      // ', 'Green'),
-    @('  \\ /\ //  ', 'Green'),
-    @('   \V  V/   ', 'Cyan'),
-    @('  o   o   o ', 'Yellow'),
-    @('      o     ', 'Yellow')
+# Logo (Terminal Rethinked): the WinNow tile drawn with box characters - the W and the grains falling through it -
+# next to the name in block letters. The .ps1 files stay ASCII, so the glyphs are written as stand-ins and mapped to
+# their Unicode characters here.
+$script:WNGlyphMap = @{ '#' = [char]0x2588; '^' = [char]0x2580; '_' = [char]0x2584; '(' = [char]0x256D; ')' = [char]0x256E
+    '[' = [char]0x2570; ']' = [char]0x256F; '-' = [char]0x2500; '|' = [char]0x2502; '\' = [char]0x2572; '/' = [char]0x2571; 'o' = [char]0x25CF; '.' = [char]0x00B7 }
+function ConvertFrom-WNGlyphs {
+    param([string]$Text)
+    -join ($Text.ToCharArray() | ForEach-Object { $k = [string]$_; if ($script:WNGlyphMap.ContainsKey($k)) { $script:WNGlyphMap[$k] } else { $k } })
+}
+$script:WNTile = @(
+    @(, @('(---------)', 'DarkCyan')),
+    @(@('|', 'DarkCyan'), @(' \  /\  /', 'Green'), @('|', 'DarkCyan')),
+    @(@('|', 'DarkCyan'), @('  \/  \/ ', 'Cyan'), @('|', 'DarkCyan')),
+    @(@('|', 'DarkCyan'), @(' o  o  o ', 'Yellow'), @('|', 'DarkCyan')),
+    @(, @('[---------]', 'DarkCyan'))
 )
-$script:WNWord = @(
-    @('__        __', '\ \      / /', ' \ \ /\ / / ', '  \ V  V /  ', '   \_/\_/   '),
-    @(' _ ', '(_)', '| |', '| |', '|_|'),
-    @('       ', ' _ __  ', '| ''_ \ ', '| | | |', '|_| |_|'),
-    @(' _   _ ', '| \ | |', '|  \| |', '| |\  |', '|_| \_|'),
-    @('       ', '  ___  ', ' / _ \ ', '| (_) |', ' \___/ '),
-    @('          ', '__      __', '\ \ /\ / /', ' \ V  V / ', '  \_/\_/  ')
+# W i n N o w, three rows each
+$script:WNLetters = @(
+    @('#   #', '# # #', '^_^_^'), @('^', '#', '#'), @('___ ', '#  #', '#  #'),
+    @('#_  #', '# ^_#', '#   #'), @(' __ ', '#  #', '^__^'), @('_   _', '# # #', '^_^_^')
 )
 
 function Write-WNBanner {
-    $rowColors = 'Green', 'Green', 'Cyan', 'Cyan', 'DarkCyan'
     for ($r = 0; $r -lt 5; $r++) {
-        $name = -join ($script:WNWord | ForEach-Object { $_[$r] })
-        Write-Host '  ' -NoNewline
-        Write-Host $script:WNMark[$r][0] -ForegroundColor $script:WNMark[$r][1] -NoNewline
-        Write-Host "   $name" -ForegroundColor $rowColors[$r]
+        $segs = @(, @('  ', $null)) + @($script:WNTile[$r] | ForEach-Object { , @((ConvertFrom-WNGlyphs $_[0]), $_[1]) }) + @(, @('   ', $null))
+        if ($r -ge 1 -and $r -le 3) {
+            $win = ConvertFrom-WNGlyphs (($script:WNLetters[0..2] | ForEach-Object { $_[$r - 1] }) -join ' ')
+            $now = ConvertFrom-WNGlyphs (($script:WNLetters[3..5] | ForEach-Object { $_[$r - 1] }) -join ' ')
+            $segs += @(@($win, 'White'), @(' ', $null), @($now, 'Green'))
+        } elseif ($r -eq 4) {
+            $segs += , @("Terminal Rethinked$(ConvertFrom-WNGlyphs '  .  ')$($WN.Version) $($WN.Channel)", 'DarkGray')
+        }
+        Write-WNSegments $segs
     }
     Write-Host ('                 ' + (T 'tagline') + '  -  ' + (T 'brand.madeIn')) -ForegroundColor DarkGray
 }
@@ -68,26 +77,39 @@ function Write-WNHeader {
     param([string]$Title, [string]$Subtitle, [switch]$Banner)
     if ($WN.Interactive) { Clear-Host }
     $w = (Get-WNConsoleSize).Width
-    $line = '=' * [Math]::Min(78, $w - 4)
+    $line = ConvertFrom-WNGlyphs ('-' * [Math]::Min(78, $w - 4))
+    $dot = ConvertFrom-WNGlyphs '  .  '
     $admin = if ($WN.IsAdmin) { @((T 'hdr.admin'), 'Green') } else { @((T 'hdr.notAdmin'), 'Yellow') }
     Write-Host ''
     # The full banner needs ~7 extra rows; on shorter windows the menu would scroll it out of view
     if ($Banner -and (Get-WNConsoleSize).Height -ge 40) { Write-WNBanner; Write-Host '' }
-    Write-Host "  $line" -ForegroundColor DarkCyan
+    Write-Host "  $line" -ForegroundColor DarkGray
     $seg = @(
-        @('   ', $null), @('\/\/', 'Green'), @('.', 'Yellow'), @(' WinNow', 'Cyan'), @(" $($WN.Version)", 'White'), @(" $($WN.Channel)", 'DarkGray'),
-        @('  |  ', 'DarkGray'), @("$($WN.OSLabel) build $($WN.OSBuild)", 'Gray'),
-        @('  |  ', 'DarkGray'), $admin
+        @('  ', $null), @(' W ', 'Black', 'Green'), @(' WinNow ', 'White'), @("$($WN.Version)", 'Cyan'), @(' Terminal Rethinked', 'DarkGray'),
+        @($dot, 'DarkGray'), @("$($WN.OSLabel) build $($WN.OSBuild)", 'Gray'), @($dot, 'DarkGray'), $admin
     )
-    if ($WN.DryRun) { $seg += , @('  |  ', 'DarkGray'); $seg += , @((T 'hdr.sim'), 'Black', 'Magenta') }
+    if ($WN.DryRun) { $seg += , @($dot, 'DarkGray'); $seg += , @((' ' + (T 'hdr.sim') + ' '), 'Black', 'Magenta') }
     Write-WNSegments $seg
-    Write-Host "  $line" -ForegroundColor DarkCyan
+    Write-Host "  $line" -ForegroundColor DarkGray
     if ($Title) {
         Write-Host ''
         Write-Host "  $Title" -ForegroundColor White -NoNewline
-        if ($Subtitle) { Write-Host "  $Subtitle" -ForegroundColor DarkGray } else { Write-Host '' }
+        if ($Subtitle) { Write-Host "   $Subtitle" -ForegroundColor DarkGray } else { Write-Host '' }
     }
     Write-Host ''
+}
+
+function Write-WNStep {
+    # Step i of n in a batch. The window's worker keeps the plain "[i/n] name" line, which the window reads to move its
+    # own progress bar; the terminal draws a bar with the percentage.
+    param([int]$Index, [int]$Total, [string]$Name)
+    if ($WN.Gui -or -not $WN.Interactive) { Write-Host ("  [{0}/{1}] {2}" -f $Index, $Total, $Name) -ForegroundColor White; return }
+    $w = 26
+    $total = [Math]::Max(1, $Total)
+    $done = [int][Math]::Round($w * $Index / $total)
+    Write-Host ''
+    Write-WNSegments @(@('  ', $null), @((([string][char]0x2588) * $done), 'Cyan'), @((([string][char]0x2591) * ($w - $done)), 'DarkGray'),
+        @(("  {0,3}%" -f [int][Math]::Round(100 * $Index / $total)), 'White'), @("  $Index/$Total", 'DarkGray'), @("  $Name", 'White'))
 }
 
 function Clear-WNKeyBuffer {
@@ -196,19 +218,24 @@ function Show-WNMenu {
         for ($i = 0; $i -lt $items.Count; $i++) {
             $it = $items[$i]
             if ($it.Separator) {
-                if ($it.Label) { Write-WNSegments @(, @("   $($it.Label)", 'DarkCyan')) $width } else { Write-WNSegments @(, @('', $null)) $width }
+                if ($it.Label) {
+                    # Section heading as a rule: "-- OPTIMIZE --------"
+                    $rule = ConvertFrom-WNGlyphs ('-' * [Math]::Max(4, 46 - $it.Label.Length))
+                    Write-WNSegments @(@('  ', $null), @((ConvertFrom-WNGlyphs '-- '), 'DarkGray'), @($it.Label.ToUpper(), 'Cyan'), @(" $rule", 'DarkGray')) $width
+                } else { Write-WNSegments @(, @('', $null)) $width }
                 continue
             }
             $isSel = ($selectable[$pos] -eq $i)
             if ($isSel) {
-                Write-WNSegments @(@('  > ', 'Cyan'), @(" $($it.Hotkey) ", 'Black', 'Cyan'), @(" $($it.Label) ", 'White', 'DarkCyan')) $width
+                # Accent bar, key chip and the label in white
+                Write-WNSegments @(@('  ', $null), @(([string][char]0x258C), 'Cyan'), @(" $($it.Hotkey) ", 'Black', 'Cyan'), @("  $($it.Label)", 'White')) $width
             } else {
-                Write-WNSegments @(@('    ', $null), @(" $($it.Hotkey) ", 'DarkGray'), @(" $($it.Label)", 'Gray')) $width
+                Write-WNSegments @(@('   ', $null), @(" $($it.Hotkey) ", 'DarkGray'), @("  $($it.Label)", 'Gray')) $width
             }
         }
         Write-WNSegments @(, @('', $null)) $width
         $hint = $items[$selectable[$pos]].Hint
-        Write-WNSegments @(, @("  $hint", 'DarkGray')) $width
+        Write-WNSegments @(@('  ', $null), @(([string][char]0x203A), 'Cyan'), @(" $hint", 'DarkGray')) $width
         Write-WNSegments @(, @('', $null)) $width
         Write-WNSegments @(, @(('  ' + (T 'menu.footer')), 'DarkGray')) $width
 

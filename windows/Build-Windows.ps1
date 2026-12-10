@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ArchivePath,
     [Parameter(Mandatory)][string]$MakensisPath,
@@ -34,7 +34,7 @@ $rc = Get-ChildItem -LiteralPath $kits -Directory |
     Select-Object -First 1
 if (-not $rc) { throw 'Windows SDK resource compiler (rc.exe) was not found.' }
 
-$setupName = 'WinNow-1.7.6.4-x64-setup.exe'
+$setupName = 'WinNow-1.8.0.1-x64-setup.exe'
 $destination = Join-Path $out $setupName
 if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath "$destination.sig")) { throw "Output already exists: $destination" }
 
@@ -50,7 +50,7 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $app 'WinNow.installed'), 'NSIS')
     $context = Get-Content -LiteralPath (Join-Path $app 'core\Common.ps1') -Raw
-    if ($context -notmatch "(?m)^\s*Version\s*=\s*'1\.7\.6B'") { throw 'Expected the signed WinNow 1.7.6B build.' }
+    if ($context -notmatch "(?m)^\s*Version\s*=\s*'1\.8A'") { throw 'Expected the signed WinNow 1.8A build.' }
 
     Copy-Item -LiteralPath (Join-Path $app 'LOGO\Winnow.ico'), (Join-Path $PSScriptRoot 'WinNow.rc') -Destination $stage
     $resource = Join-Path $stage 'WinNow.res'

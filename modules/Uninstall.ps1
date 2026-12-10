@@ -86,7 +86,7 @@ function Uninstall-WNPrograms {
     foreach ($pr in $Programs) {
         $i++
         Write-Host ''
-        Write-Host ("  [{0}/{1}] {2}" -f $i, $Programs.Count, $pr.Name) -ForegroundColor White
+        Write-WNStep $i $Programs.Count $pr.Name
         if ($WN.DryRun) {
             $how = if ($pr.MsiCode) { "msiexec /x $($pr.MsiCode) /qn" } elseif ($pr.Quiet) { $pr.Quiet } else { $pr.Command }
             Write-WNStatus (T 'un.dry' $pr.Name $how) Dry 'Uninstall'
@@ -124,7 +124,7 @@ function Uninstall-WNStoreApps {
     $ok = 0; $i = 0
     foreach ($p in $Packages) {
         $i++
-        Write-Host ("  [{0}/{1}] {2}" -f $i, $Packages.Count, $p.Name) -ForegroundColor White
+        Write-WNStep $i $Packages.Count $p.Name
         if ($WN.DryRun) { Write-WNStatus (T 'appx.dry' $p.Name $p.Version) Dry 'Uninstall'; $ok++; continue }
         try {
             Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop

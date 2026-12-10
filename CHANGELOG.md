@@ -6,8 +6,7 @@ All notable changes to WinNow are listed here. The format follows
 ## [Unreleased]
 
 ### Planned
-- **1.8A Trusted Updates** (on the way): A history of every session so a whole session can be undone; the final, calmer GUI Rethinked, still marked as a GUI
-  preview.
+- **1.8B Polish** (on the way): A closing dialog in the window's own look.
 - **1.8C Starting Point** (idea): A starting point tour of what WinNow offers and what is new; Office Helper: remove
   Outlook (new or classic) and Office, install Thunderbird, LibreOffice or OpenOffice.
 - **1.8D GUI Terminal Update** (idea): A task window with the live output and a progress bar for updates, upgrades
@@ -15,6 +14,75 @@ All notable changes to WinNow are listed here. The format follows
 - **2.0 Store Edition** (idea): An MSIX package published in the Microsoft Store: a native launcher, updates through
   the Store, and the same tools.
 - More changes may be added and others removed.
+
+## [1.8A] - 2026-12-10 - Trusted Updates
+
+The terminal and the graphical interface are both **1.8A Trusted Updates**. The window carries the Glassware workspace.
+
+### Added
+
+- Bring Update Apps, Glassware Linux and the animated PowerShell shortcut dialog to 1.8A.
+- Ship a signed Rust and NSIS installer and keep the signed PowerShell edition. Signed build fingerprints detect revisions with the same visible version.
+- Illustrate the 1.8A tour with WSL, session history, trusted updates, Update Apps and the shortcut dialog.
+
+- Install and uninstall the WSL platform from its status card with inline progress and restart feedback. Delete individual distributions from their action menu after confirming permanent data loss.
+- **More from the author** on the About page (window and terminal): [Monto](https://github.com/eperez98/monto), personal and family finances for Panama, with an Open Monto button.
+- **Signed releases**: every release from 1.8A on ships `Winnow.zip.sig`, a signature of `Winnow.zip` made with the
+  WinNow release key. The updater (window, terminal and launcher) downloads both and checks the signature with the
+  public key built into WinNow before anything is unpacked; a release without a valid signature is not installed
+  and this copy keeps working as it was. The signature covers every script in the package. Maintainers sign with
+  `tools/Sign-WNRelease.ps1 -Zip Winnow.zip`.
+- **Session history**: each WinNow run is a session, and every backup it makes is tagged with it. Backups &
+  restore > **Session history** (`H` in the terminal backups menu, a third tab in the window) lists every session
+  with what it changed, and **Undo session** restores all of its backups, newest first, so every item goes back
+  to how it was before that session. Backups made before 1.8A have no session and stay in the backup list.
+
+### Changed
+- Starting or stopping WSL or a distribution and updating Linux packages skip Windows restore points.
+- Add Tux to the WSL sidebar, distribution logos, a family-grouped catalog with release information, and horizontal tab transitions.
+- Give WSL its own workspace with inline platform status, distribution controls and a searchable official catalog. Installations show their progress in the page and open Linux for first-run setup on success.
+- Add WSL installation, distribution catalog, terminal, interactive package updates and platform controls.
+- The Glassware sidebar groups tools by task. Section tabs, a preset menu and a shared review area keep Adjustments focused.
+- The Glassware selection indicator glides between sidebar entries and tabs. Content slides horizontally, and switches compress and settle as they change state. Windows reduced-motion settings apply to all three effects.
+- Adopt the Glassware workspace, three themes, adaptive selection and adjustment review from the 1.7.x builds.
+- Include the verified release builder and the shared online and local launch path.
+- **App search reaches all of winget**: on the App Manager page, typing searches every winget package by itself
+  after a short pause (Enter and the button still work), keeps the catalog apps that match and adds every winget
+  result, even those that match by tag; the text stays in the box. In the terminal, "Search all of winget" is the
+  first option of the App Manager. Apps outside the catalog, such as Steam, now show up.
+  The search runs on its own instead of queuing behind the window's tasks, says "Searching all of winget..." at
+  once, reports a winget that does not answer within 60 seconds, and asks for a name when the box is empty.
+- **Terminal Rethinked**: the terminal edition has a new logo (the WinNow tile drawn with box characters next to the
+  name in block letters), a cleaner header, section headings drawn as rules, an accent bar on the selected option,
+  and a progress bar with the percentage for every step of a batch. The main menu is reorganized like the window:
+  Windows Update first in Maintain, Profiles & schedules moved there, and Support development (PayPal) under
+  WinNow.
+- **Theme picker**: the theme button unfolds a panel inside the window that grows out of the button, and the
+  themes slide in one after the other, each with a swatch of its colours. A click outside it, Esc or a choice folds
+  it back.
+- **Minimal icons**: tool icons are line glyphs on a quiet tile, white or black, in the theme's colour (gold for
+  Navidad, terminal green for Linux World).
+- The search box selects its text on a click, so typing replaces it. The name in the top bar is smaller and opens
+  About.
+- **Support development**: About and the rail open WinNow's PayPal donation page.
+- The window and the launcher say **GUI RETHINKED** instead of GUI PREVIEW.
+- **Smaller icons**: sidebar items, home tiles, buttons, cards and the launcher cards use smaller icons, and the
+  home tiles are more compact, so more tools fit on one screen.
+- **Reorganized menu**: Optimize lists Tweaks, Startup apps, Services and Preferences; Apps lists Install and
+  Uninstall; Maintain lists Windows Update, Repair, Backups and Profiles & schedules (moved there from WinNow);
+  then Network and System. **About** is pinned at the foot of the sidebar.
+- **Smoother animations**: each page fades in and rises a little; the sidebar highlight fades in and out; home
+  tiles grow smoothly on hover; the launcher logo grows in with a soft ease instead of a bounce, the dots pulse
+  gently, and the boot screen fades into the chooser.
+### Fixed
+
+- Start `wsl --install` in an interactive Windows console so the Windows bootstrap can run and accept input. The status panel tracks the result and restart requirements.
+- Show uninstall progress and verification even when the uninstall command is silent.
+- What’s New shows the current build’s highlights on the first opening, including builds that previously marked the release as seen.
+- The one-line launcher verifies Winnow.zip with the release key before extracting or starting it.
+- Both Terminal buttons use the same guarded handoff and keep the window open if Terminal cannot start.
+- Use a unique staging directory for each update and copy verified files using literal paths.
+
 
 ## [1.7.6B] - 2026-12-03 - Linux & App Updates
 
@@ -38,34 +106,18 @@ All notable changes to WinNow are listed here. The format follows
 - Start `wsl --install` in an interactive Windows console so the Windows bootstrap can run and accept input. The status panel tracks the result and restart requirements.
 - Show uninstall progress and verification even when the uninstall command is silent.
 
-## [1.7.6A] - 2026-12-02 - Adjustment Review
+## [1.7.6A] - Adjustment Review
 
 ### Added
+- Review and simulation share the batch planning rules. Applied adjustments and conflicts are labeled before confirmation.
+- The task log reports each adjustment. A restore action is available when the batch saved a registry or service backup.
 
-- Preview the same adjustment plan used by simulation and application. The plan flags items that will run, are already applied, or conflict with another selection.
-- Report each adjustment separately in the task log and expose the latest batch results from Home.
-- Offer to restore the last batch when it saved a registry or service backup.
-
-### Changed
-
-- Group related tools into sidebar sections and tabs. Move the preset menu, simulation and review into the Adjustments workspace.
-- Keep the selected adjustments visible across filters and preserve the horizontal transitions and animated switches from 1.7.4A.
-
-### Fixed
-
-- Show the 1.7.6A highlights in What's New when the updated build is opened.
-
-## [1.7.4A] - 2026-11-27 - Glassware Polish
+## [1.7.4] - Glassware Polish
 
 ### Changed
-- The selection glides between sidebar items and tabs. Content slides horizontally, and switches compress and settle when toggled. All three effects respect Windows motion settings.
 - Collapse navigation and move the selection panel below the table on narrow windows.
 - Show selected adjustments hidden by filters and allow removing each item from the selection.
 - Start the local and download launchers through the same PowerShell entry point so read-only options can run without elevation.
-
-### Fixed
-- What’s New shows the current build’s highlights on the first opening, including builds that previously marked the release as seen.
-
 
 ## [1.7.3]
 
@@ -87,9 +139,6 @@ All notable changes to WinNow are listed here. The format follows
 ## [1.7.2] - 2026-11-21 - Upgrade HotFix
 
 The terminal and the graphical interface are both **1.7.2 Upgrade HotFix**.
-
-### Added
-- **More from the author** on the About page (window and terminal): [Monto](https://github.com/eperez98/monto), personal and family finances for Panama, with an Open Monto button.
 
 ### Fixed
 - **Upgrade all apps did nothing** when one app could not upgrade unattended: `winget upgrade --all` stops the whole
@@ -145,39 +194,6 @@ The terminal and the graphical interface are both **1.7 Profiles & Schedules**.
   or one you extracted), not from the download in `%TEMP%`.
 - `-Maintain Temp,Upgrade`: the same maintenance without questions, for scripts and the scheduled task.
 
-### Changed
-- **App search reaches all of winget**: on the App Manager page, typing searches every winget package by itself
-  after a short pause (Enter and the button still work), keeps the catalog apps that match and adds every winget
-  result, even those that match by tag; the text stays in the box. In the terminal, "Search all of winget" is the
-  first option of the App Manager. Apps outside the catalog, such as Steam, now show up.
-  The search runs on its own instead of queuing behind the window's tasks, says "Searching all of winget..." at
-  once, reports a winget that does not answer within 60 seconds, and asks for a name when the box is empty.
-- **Theme picker**: the theme button unfolds a panel inside the window that grows out of the button, and the
-  themes slide in one after the other, each with a swatch of its colours. A click outside it, Esc or a choice folds
-  it back.
-- **Linux World** theme: a terminal-dark backdrop that turns aubergine at the bottom, orange accent and
-  terminal-green text, an icon with a penguin, and a terminal and a penguin on the Home hero.
-- **Minimal icons**: tool icons are line glyphs on a quiet tile, white or black, in the theme's colour (gold for
-  Navidad, terminal green for Linux World).
-- **Navidad boot animation**: snow falls across the launcher, the logo drops in and swings like an ornament, and
-  the dots turn red, green and gold.
-- The search box selects its text on a click, so typing replaces it. The name in the top bar is smaller and opens
-  About.
-- **Support development**: About and the rail open WinNow's PayPal donation page.
-- The window and the launcher say **GUI RETHINKED** instead of GUI PREVIEW.
-- **WinUI 3 look**: a navigation rail like the Microsoft Store (icon over label) with Home, one item per group of
-  tools, What's new and About; each group opens a page of its tools as cards. Home follows WinUI 3 Gallery: a hero
-  with the version and the name, start cards over its edge (recommended tweaks, what's new, updates, GitHub) and
-  every tool as a card with a colour icon. Pages sit on a layer with a rounded corner, and Registro is a WinUI card
-  with the lines on a code surface.
-- **Mes patrio** stays in GUI Rethinked: the Panama icon (window, taskbar, desktop shortcut, launcher), the flag
-  of Panama on the Home hero, white tiles with Panama-blue icons and an aero background in Panama navy and red. It
-  is the starting theme in November.
-- **Theme menu with Navidad and Linux World**: the theme button opens **Light**, **Dark** (the default logo),
-  **Mes patrio**, **Linux World** and **Navidad**: a
-  Christmas icon (window, taskbar, desktop shortcut, launcher), ornaments and snowflakes on the Home hero, and an
-  aero background in pine green and Christmas red. It is the starting theme in December.
-
 ## [1.6] - 2026-11-16 - GUI Rethinked
 
 The terminal and the graphical interface are both **1.6 GUI Rethinked**.
@@ -209,7 +225,7 @@ The terminal and the graphical interface are both **1.5 QL Update Mid November**
   shows the one that matches GitHub's theme, and the window switches its logo with the light / dark button.
 - **Startup Manager** lists the active entries first, then the disabled ones (alphabetical inside each group), in
   the terminal and the window.
-- **About WinNow** lists every release and the road to 2.0 (1.6 to 1.8.3, then 2.0 Store Edition).
+- **About WinNow** lists every release and the road to 2.0 (1.6 to 1.8D, then 2.0 Store Edition).
 - README screenshots retaken for 1.5, terminal and window, plus new ones for the mode choice, About WinNow and the
   exit question.
 

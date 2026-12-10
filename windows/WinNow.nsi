@@ -7,19 +7,19 @@ SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
 
 !define APP_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WinNow"
-Name "WinNow 1.7.6B"
+Name "WinNow 1.8A"
 OutFile "${SETUP_OUTPUT}"
 InstallDir "$PROGRAMFILES64\WinNow"
 InstallDirRegKey HKLM "${APP_UNINSTALL_KEY}" "InstallLocation"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "1.7.6.4"
+VIProductVersion "1.8.0.1"
 VIAddVersionKey /LANG=1033 "CompanyName" "Eperez98"
-VIAddVersionKey /LANG=1033 "FileDescription" "WinNow 1.7.6B Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.7.6.4"
+VIAddVersionKey /LANG=1033 "FileDescription" "WinNow 1.8A Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.8.0.1"
 VIAddVersionKey /LANG=1033 "ProductName" "WinNow"
-VIAddVersionKey /LANG=1033 "ProductVersion" "1.7.6B"
+VIAddVersionKey /LANG=1033 "ProductVersion" "1.8A"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Eperez98"
 
 !define MUI_ICON "${PAYLOAD_DIR}\app\LOGO\Winnow.ico"
@@ -63,7 +63,7 @@ Section "WinNow"
   CreateShortcut "$SMPROGRAMS\WinNow\WinNow.lnk" "$INSTDIR\WinNow.exe"
   CreateShortcut "$DESKTOP\WinNow (Installed).lnk" "$INSTDIR\WinNow.exe"
   WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "DisplayName" "WinNow"
-  WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "DisplayVersion" "1.7.6B"
+  WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "DisplayVersion" "1.8A"
   WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "Publisher" "Eperez98"
   WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/eperez98/WinNow"
   WriteRegStr HKLM "${APP_UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"

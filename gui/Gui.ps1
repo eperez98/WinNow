@@ -212,15 +212,17 @@ function New-WNGuiWorker {
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     [void]$ps.AddScript({
-        param($root, $dry, $lang, $noRp)
+        param($root, $dry, $lang, $noRp, $session)
         foreach ($f in @(Get-ChildItem "$root\core\*.ps1") + @(Get-ChildItem "$root\modules\*.ps1")) { . $f.FullName }
         # -Yes: the window already asked; no console prompt can be answered from here
         Initialize-WNContext -Root $root -DryRun:$dry -Yes -NoRestorePoint:$noRp
+        # Backups made from the window belong to the window's session
+        $WN.Session = $session
         Import-WNConfig
         Set-WNLanguage $lang
         $WN.Interactive = $false
         $WN.Gui = $true
-    }.ToString()).AddArgument($WN.Root).AddArgument($WN.DryRun).AddArgument($WN.Lang).AddArgument($WN.NoRestorePoint)
+    }.ToString()).AddArgument($WN.Root).AddArgument($WN.DryRun).AddArgument($WN.Lang).AddArgument($WN.NoRestorePoint).AddArgument($WN.Session)
     [void]$ps.Invoke()
     foreach ($e in $ps.Streams.Error) { Write-WNLog "GUI worker init: $e" -Level ERROR -Component 'Gui' }
     $ps.Dispose()
@@ -312,7 +314,7 @@ function New-WNGuiButton {
     $b.Style = $script:WNGui.Window.Resources[$(if ($Accent) { 'AccentBtn' } else { 'Btn' })]
     $sp = New-Object Windows.Controls.StackPanel
     $sp.Orientation = 'Horizontal'
-    if ($Icon) { $i = New-WNGuiIcon $Icon 14; $i.Margin = '0,0,8,0'; [void]$sp.Children.Add($i) }
+    if ($Icon) { $i = New-WNGuiIcon $Icon 12; $i.Margin = '0,0,7,0'; [void]$sp.Children.Add($i) }
     [void]$sp.Children.Add((New-WNGuiText $Text))
     $b.Content = $sp
     $b.Tag = $Tag
@@ -352,8 +354,8 @@ function New-WNGuiCard {
         [void]$dock.Children.Add($right)
     }
     if ($Icon) {
-        $i = New-WNGuiIcon $Icon 22 -Accent
-        $i.Margin = '0,0,16,0'
+        $i = New-WNGuiIcon $Icon 18 -Accent
+        $i.Margin = '0,0,14,0'
         [Windows.Controls.DockPanel]::SetDock($i, 'Left')
         [void]$dock.Children.Add($i)
     }
@@ -1444,6 +1446,11 @@ function Update-WNGuiBackups {
             if (-not $script:WNGui.BackupList.Rows.Count) { $script:WNGui.Status.Text = T 'bkm.rpNone' }
             Update-WNGuiFilter
         }
+    } elseif ($g.BackupMode -eq 'ss') {
+        Set-WNGuiRows $g.BackupList @(@(Get-WNSessions) | ForEach-Object {
+            @{ Key = $_.Id; Name = (T 'hist.item' $_.Started @($_.Backups).Count); Description = ($_.Labels -join ', '); Item = $_ } })
+        if (-not $g.BackupList.Rows.Count) { $g.Status.Text = T 'hist.none' }
+        Update-WNGuiFilter
     } else {
         Set-WNGuiRows $g.BackupList @(@(Get-WNBackups) | ForEach-Object {
             $count = @($_.Registry).Count + @($_.Services).Count + @($_.Dns).Count
@@ -1452,7 +1459,8 @@ function Update-WNGuiBackups {
         Update-WNGuiFilter
     }
     foreach ($c in $g.RpActions, $g.RpTools) { $c.Visibility = if ($g.BackupMode -eq 'rp') { 'Visible' } else { 'Collapsed' } }
-    foreach ($c in $g.BkActions, $g.BkTools) { $c.Visibility = if ($g.BackupMode -eq 'rp') { 'Collapsed' } else { 'Visible' } }
+    foreach ($c in $g.BkActions, $g.BkTools) { $c.Visibility = if ($g.BackupMode -eq 'bk') { 'Visible' } else { 'Collapsed' } }
+    $g.SsActions.Visibility = if ($g.BackupMode -eq 'ss') { 'Visible' } else { 'Collapsed' }
 }
 
 function Build-WNGuiBackups {
@@ -1510,14 +1518,26 @@ function Build-WNGuiBackups {
         (New-WNGuiButton (T 'gui.delete') -Icon 'E74D' -Tag 'delete' -OnClick $bk))
     $g.RpActions = New-WNGuiButton (T 'gui.rpCreate') -Icon 'E710' -Accent -Tag 'create' -OnClick $rp
     $g.BkActions = New-WNGuiButton (T 'gui.restoreSel') -Icon 'E777' -Accent -Tag 'restore' -OnClick $bk
+    $g.SsActions = New-WNGuiButton (T 'hist.undoBtn') -Icon 'E7A7' -Accent -OnClick {
+        $sel = Get-WNGuiSelected $script:WNGui.BackupList.Rows
+        if ($sel.Count -ne 1) { Show-WNGuiInfo (T 'gui.selectOne'); return }
+        $s = $sel[0].Item
+        if (-not (Confirm-WNGui "$(T 'hist.undoAsk' $s.Started @($s.Backups).Count)`n`n$($s.Labels -join ', ')" -Plain)) { return }
+        Start-WNGuiJob -Label (T 'hist.title') -Arguments @($WN.DryRun, $s.Id) -Script {
+            param($dry, $id)
+            $WN.DryRun = $dry
+            $s = Get-WNSessions | Where-Object Id -eq $id | Select-Object -First 1
+            if ($s) { Undo-WNSession -Session $s }
+        }.ToString() -OnDone { Update-WNGuiBackups }
+    }
     Add-WNGuiTools $p @(
-        (New-WNGuiSegments 'backups' @(@{ Text = (T 'bkm.secRp'); Value = 'rp' }, @{ Text = (T 'bkm.secBackups'); Value = 'bk' }) {
+        (New-WNGuiSegments 'backups' @(@{ Text = (T 'bkm.secRp'); Value = 'rp' }, @{ Text = (T 'bkm.secBackups'); Value = 'bk' }, @{ Text = (T 'hist.title'); Value = 'ss' }) {
             $script:WNGui.BackupMode = $this.Tag
             if ($script:WNGui.Pages['backups'].Built) { Update-WNGuiBackups }
         }),
         (New-WNGuiButton (T 'gui.refresh') -Icon 'E72C' -OnClick { Update-WNGuiBackups }),
         $g.RpTools, $g.BkTools)
-    Add-WNGuiActions $p @($g.RpActions, $g.BkActions)
+    Add-WNGuiActions $p @($g.RpActions, $g.BkActions, $g.SsActions)
     $p.OnShow = { param($p) if ($p.Shown -eq 1) { Update-WNGuiBackups } }
 }
 
@@ -1708,38 +1728,22 @@ function Build-WNGuiLogs {
 }
 
 # ---- Home: banner, start-here card, tool tiles, this PC
-function New-WNGuiChip {
-    param([string]$Text)
-    $b = New-Object Windows.Controls.Border
-    $b.CornerRadius = 12
-    $b.Padding = '11,4'
-    $b.Margin = '0,0,6,0'
-    $b.Background = [Windows.Media.Brush](ConvertTo-WNBrush '#38FFFFFF')
-    $b.Child = New-WNGuiText $Text -Size 12
-    $b.Child.Foreground = 'White'
-    return $b
-}
-
-function New-WNGuiTile {
-    # Translucent card with a flat icon: the glyph in the colour of the tool's group on a light tint of it
+function New-WNGuiToolRow {
+    # One tool on Home: icon in its group colour, name, and what it does in one line
     param($Page)
     $b = New-Object Windows.Controls.Button
-    $b.Style = $script:WNGui.Window.Resources['Tile']
+    $b.Style = $script:WNGui.Window.Resources['ToolRow']
     $b.Tag = $Page.Id
-    $color = $script:WNGuiArt[$Page.Section][0]
-    $squircle = New-Object Windows.Controls.Border
-    $squircle.Width = 44; $squircle.Height = 44
-    $squircle.CornerRadius = 22
-    $squircle.HorizontalAlignment = 'Left'
-    $squircle.Background = [Windows.Media.Brush](ConvertTo-WNBrush ('#26' + $color.Substring(3)))
-    $icon = New-WNGuiIcon $Page.Icon 20
-    $icon.Foreground = [Windows.Media.Brush](ConvertTo-WNBrush $color)
-    $icon.HorizontalAlignment = 'Center'
-    $squircle.Child = $icon
-    $b.Content = New-WNGuiPanel -Orientation Vertical -Children @(
-        $squircle,
-        (New-WNGuiText $Page.Title -Bold -Size 13.5 -Wrap -Margin '0,10,0,0'),
-        (New-WNGuiText (T $Page.Section) -Dim -Size 12))
+    $icon = New-WNGuiIcon $Page.Icon 15
+    $icon.Foreground = [Windows.Media.Brush](ConvertTo-WNBrush $script:WNGuiArt[$Page.Section][0])
+    $icon.Margin = '0,1,12,0'
+    $icon.VerticalAlignment = 'Top'
+    $hint = New-WNGuiText $Page.Hint -Dim -Size 12
+    $hint.TextTrimming = 'CharacterEllipsis'
+    $dock = New-Object Windows.Controls.DockPanel
+    [void]$dock.Children.Add($icon)
+    [void]$dock.Children.Add((New-WNGuiPanel -Orientation Vertical -Children @((New-WNGuiText $Page.Title -Bold -Size 13), $hint)))
+    $b.Content = $dock
     [Windows.Automation.AutomationProperties]::SetName($b, $Page.Title)
     $b.ToolTip = $Page.Hint
     $b.Add_Click({ Show-WNGuiPage $this.Tag })
@@ -1747,7 +1751,8 @@ function New-WNGuiTile {
 }
 
 function New-WNGuiIconTile {
-    # Line icon on a tile using the current theme colours.
+    # Minimal line icon on a quiet tile, in the theme's icon colours (white or black; gold for Navidad, terminal
+    # green for Linux World)
     param([string]$Glyph, [string]$Section, [double]$Size = 40)
     $t = New-Object Windows.Controls.Border
     $t.Width = $Size; $t.Height = $Size
@@ -1866,6 +1871,7 @@ function Build-WNGuiHome {
     $art = New-WNGuiXmasArt
     $art.HorizontalAlignment = 'Right'; $art.VerticalAlignment = 'Top'; $art.Margin = '0,0,28,0'
     [void]$heroGrid.Children.Add($art)
+    # Mes patrio: the flag of Panama, above the start cards
     $name = New-WNGuiText 'WinNow' -Size 40
     $name.FontFamily = 'Segoe UI Variable Display, Segoe UI'
     $name.FontWeight = 'SemiBold'
@@ -2432,7 +2438,7 @@ function Show-WNGui {
     Set-WNGuiTheme (Get-WNEffectiveTheme (Get-WNSettings).GuiTheme)
 
     # ---- Window chrome and identity
-    $window.Title = "WinNow $($WN.GuiVersion) $($WN.GuiChannel)"
+    $window.Title = "WinNow $($WN.GuiVersion) $($WN.GuiChannel) - GUI Rethinked"
     $window.Height = [Math]::Min(860, [Windows.SystemParameters]::WorkArea.Height - 20)
     $window.Width = [Math]::Min(1320, [Windows.SystemParameters]::WorkArea.Width - 20)
     # 1.0.7.x windows keep Winnow_icon_128/512.png open: new names let their updater finish
@@ -2500,27 +2506,27 @@ function Show-WNGui {
     # ---- Pages, grouped like the terminal main menu
     Register-WNGuiPage 'home' 'E80F' '' (T 'gui.navHome') (T 'tagline') ${function:Build-WNGuiHome}
     Register-WNGuiPage 'tweaks' 'E713' 'main.secOptimize' (T 'glassware.adjustments') (T 'glassware.adjustmentsSub') ${function:Build-WNGuiTweaks} -Hint (T 'main.tweaksHint' @($WN.Config.tweaks | Where-Object Type -ne 'Toggle').Count)
-    Register-WNGuiPage 'prefs' 'E771' 'main.secOptimize' (T 'pref.title') (T 'gui.prefsSub') ${function:Build-WNGuiPrefs} -Hint (T 'main.prefsHint')
-    Register-WNGuiPage 'services' 'E912' 'main.secOptimize' (T 'main.services') (T 'gui.servicesSub') ${function:Build-WNGuiServices} -Hint (T 'main.servicesHint')
     Register-WNGuiPage 'startup' 'E7E8' 'main.secOptimize' (T 'main.startup') (T 'st.subtitle') ${function:Build-WNGuiStartup} -Hint (T 'main.startupHint')
+    Register-WNGuiPage 'services' 'E912' 'main.secOptimize' (T 'main.services') (T 'gui.servicesSub') ${function:Build-WNGuiServices} -Hint (T 'main.servicesHint')
+    Register-WNGuiPage 'prefs' 'E771' 'main.secOptimize' (T 'pref.title') (T 'gui.prefsSub') ${function:Build-WNGuiPrefs} -Hint (T 'main.prefsHint')
     Register-WNGuiPage 'apps' 'E71D' 'main.secApps' (T 'main.apps') (T 'gui.appsSub') ${function:Build-WNGuiApps} -Hint (T 'main.appsHint' @($WN.Config.apps).Count)
     Register-WNGuiPage 'uninstall' 'E74D' 'main.secApps' (T 'main.uninstall') (T 'gui.uninstallSub') ${function:Build-WNGuiUninstall} -Hint (T 'main.uninstallHint')
-    Register-WNGuiPage 'repair' 'E90F' 'main.secMaintain' (T 'main.repair') (T 'gui.repairSub') ${function:Build-WNGuiRepair} -Hint (T 'main.repairHint')
+    Register-WNGuiPage 'appUpdates' 'E895' 'main.secApps' (T 'appUpdates.title') (T 'appUpdates.subtitle') ${function:Build-WNGuiAppUpdates}
     Register-WNGuiPage 'updates' 'E895' 'main.secMaintain' (T 'main.updates') (T 'main.updatesHint') ${function:Build-WNGuiUpdates} -Hint (T 'main.updatesHint')
+    Register-WNGuiPage 'repair' 'E90F' 'main.secMaintain' (T 'main.repair') (T 'gui.repairSub') ${function:Build-WNGuiRepair} -Hint (T 'main.repairHint')
     Register-WNGuiPage 'backups' 'E81C' 'main.secMaintain' (T 'main.backups') (T 'bkm.subtitle') ${function:Build-WNGuiBackups} -Hint (T 'main.backupsHint')
+    Register-WNGuiPage 'profiles' 'E8F1' 'main.secMaintain' (T 'pf.menuTitle') (T 'pf.sub') ${function:Build-WNGuiProfiles} -Hint (T 'pf.sub')
     Register-WNGuiPage 'dns' 'E774' 'main.secNetwork' (T 'main.dns') (T 'dns.subtitle') ${function:Build-WNGuiDns} -Hint (T 'main.dnsHint')
     Register-WNGuiPage 'hosts' 'E72E' 'main.secNetwork' (T 'main.hosts') (T 'main.hostsHint') ${function:Build-WNGuiHosts} -Hint (T 'main.hostsHint')
     Register-WNGuiPage 'system' 'E7F4' 'main.secSystem' (T 'main.info') (T 'main.infoHint') ${function:Build-WNGuiSystem} -Hint (T 'main.infoHint')
     Register-WNGuiPage 'logs' 'E8A5' 'main.secSystem' (T 'main.logs') $WN.LogFile ${function:Build-WNGuiLogs} -Hint (T 'logs.errorsHint')
-    Register-WNGuiPage 'profiles' 'E8F1' 'main.secTool' (T 'pf.menuTitle') (T 'pf.sub') ${function:Build-WNGuiProfiles} -Hint (T 'pf.sub')
-    Register-WNGuiPage 'appUpdates' 'E895' 'main.secApps' (T 'appUpdates.title') (T 'appUpdates.subtitle') ${function:Build-WNGuiAppUpdates}
     Register-WNGuiPage 'wsl' 'E756' 'main.secSystem' (T 'wsl.title') (T 'wsl.subtitle') ${function:Build-WNGuiWsl}
     Register-WNGuiPage 'about' 'E946' 'main.secTool' (T 'about.title') (T 'about.subtitle') ${function:Build-WNGuiAbout} -Hint (T 'about.subtitle')
 
-    # ---- Navigation pane: docked, with a compact option (gui/Experience.ps1)
+    # ---- Navigation pane: compact icons, expandable over the page (gui/Experience.ps1)
     Build-WNGuiNav
 
-    # ---- Start: worker, adjustments, then the update check in the background
+    # ---- Start: worker, home page, then the update check in the background
     $g.Runspace = New-WNGuiWorker
     $window.Add_ContentRendered({
         # Started from a minimized console (mode choice, restarts), Windows hands the window that state too
@@ -2551,5 +2557,5 @@ function Show-WNGui {
     return $g.Relaunch
 }
 
-# Glassware, the navigation pane and the What's new slides
+# Glass, Skeuomorphism, the navigation pane and the What's new slides
 . (Join-Path $PSScriptRoot 'Experience.ps1')
