@@ -172,6 +172,7 @@ $script:WNLauncherXaml = @'
 '@
 
 $script:WNLauncherThemes = @{
+    NewYear = @{ BG = '#FF151327'; CARD = '#FF29253E'; LINE = '#FF6D5A82'; FG = '#FFFFFAF4'; DIM = '#FFD6CBE3'; ACCENT = '#FFEAC67A'; TINT = '#70655485' }
     Dark  = @{ BG = '#FF111D2B'; CARD = '#FF263447'; LINE = '#FF445C78'; FG = '#FFF4F7FC'; DIM = '#FFBECCDF'; ACCENT = '#FF205DC0'; TINT = '#70456890' }
     Linux = @{ BG = '#FF17231F'; CARD = '#FF22372F'; LINE = '#FF3B6555'; FG = '#FFF0FAF4'; DIM = '#FFAFC9BC'; ACCENT = '#FF26846B'; TINT = '#70336A55' }
     Navidad = @{ BG = '#FF101F1C'; CARD = '#FF263B34'; LINE = '#FF806D4B'; FG = '#FFFCF8EF'; DIM = '#FFD7DDCD'; ACCENT = '#FFA62D46'; TINT = '#70705A39' }
@@ -207,7 +208,7 @@ function Update-WNLauncherText {
     $c.TermLabel.Text = T 'mode.terminal'
     $c.TermHint.Text = T 'mode.terminalHint'
     $c.Keys.Text = T 'launch.keys'
-    $c.BootText.Text = if ($script:WNL.Check) { T 'launch.checking' } else { T 'launch.loading' }
+    $c.BootText.Text = T 'holiday.greeting'
     $u = $script:WNL.Update
     if ($u) {
         $c.UpdText.Text = T 'launch.updAvail' $u.Version $WN.Version
@@ -337,12 +338,13 @@ function Show-WNLauncher {
     if (-not $NoUpdateCheck) {
         $ps = [powershell]::Create()
         [void]$ps.AddScript({
-            param($root, $ver, $gver)
+            param($root, $ver, $gver, $build, $installer, $strings)
             function Write-WNLog { }
+            . (Join-Path $root 'core\I18n.ps1')
             . (Join-Path $root 'core\Update.ps1')
-            $global:WN = @{ Version = $ver; GuiVersion = $gver }
+            $global:WN = @{ Root = $root; Version = $ver; GuiVersion = $gver; BuildVersion = $build; Installer = $installer; Strings = $strings }
             Get-WNUpdateInfo
-        }).AddArgument($WN.Root).AddArgument($WN.Version).AddArgument($WN.GuiVersion)
+        }).AddArgument($WN.Root).AddArgument($WN.Version).AddArgument($WN.GuiVersion).AddArgument($WN.BuildVersion).AddArgument($WN.Installer).AddArgument($WN.Strings)
         $script:WNL.Check = @{ PS = $ps; Handle = $ps.BeginInvoke() }
         $poll = New-Object Windows.Threading.DispatcherTimer
         $poll.Interval = [TimeSpan]::FromMilliseconds(200)

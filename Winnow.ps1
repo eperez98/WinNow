@@ -231,6 +231,9 @@ if ($launch) {
 if (-not $NoUpdateCheck -and (Invoke-WNUpdateCheck)) { Restart-WNApp; exit 0 }
 if (-not $WN.Installer -and -not (Get-WNSettings).ShortcutAsked -and -not (Test-WNTempCopy)) { Show-WNShortcutOffer }
 
+# First start of this version in the terminal: the starting point tour
+if ($WN.Interactive -and (Test-WNTourDue)) { Show-WNTour }
+
 try {
     while ($true) {
         $sim = if ($WN.DryRun) { T 'main.simOn' } else { T 'main.simOff' }
@@ -244,6 +247,7 @@ try {
             @{ Separator = $true; Label = (T 'main.secApps') }
             @{ Label = (T 'main.apps'); Value = 'apps'; Hint = (T 'main.appsHint' @($WN.Config.apps).Count) }
             @{ Label = (T 'main.uninstall'); Value = 'uninstall'; Hint = (T 'main.uninstallHint') }
+            @{ Label = (T 'off.title'); Value = 'office'; Hint = (T 'off.menuHint'); Hotkey = 'o' }
             @{ Separator = $true; Label = (T 'main.secMaintain') }
             @{ Label = (T 'main.updates'); Value = 'updates'; Hint = (T 'main.updatesHint') }
             @{ Label = (T 'main.repair'); Value = 'repair'; Hint = (T 'main.repairHint') }
@@ -258,6 +262,7 @@ try {
             @{ Label = (T 'main.logs'); Value = 'logs'; Hint = $WN.LogFile; Hotkey = 'l' }
             @{ Separator = $true; Label = (T 'main.secTool') }
             @{ Label = (T 'main.gui'); Value = 'gui'; Hint = (T 'main.guiHint'); Hotkey = 'g' }
+            @{ Label = (T 'tour.button'); Value = 'tour'; Hint = (T 'tour.menuHint'); Hotkey = 't' }
             @{ Label = (T 'about.title'); Value = 'about'; Hint = (T 'about.subtitle'); Hotkey = 'a' }
             @{ Label = (T 'about.donate'); Value = 'donate'; Hint = (T 'about.donateTip'); Hotkey = 'v' }
             @{ Label = (T 'main.update'); Value = 'update'; Hint = (T 'main.updateHint'); Hotkey = 'u' }
@@ -265,7 +270,7 @@ try {
             @{ Label = (T 'lang.menu'); Value = 'lang'; Hint = (T 'lang.menuHint'); Hotkey = 'i' }
             @{ Label = (T 'main.sim' $sim); Value = 'sim'; Hint = (T 'main.simHint'); Hotkey = 'm' }
         )
-        $choice = Show-WNMenu -Title (T 'main.title') -Items $items -BackLabel (T 'menu.exit') -Banner
+        $choice = Show-WNMenu -Title (T 'main.title') -Subtitle (T 'holiday.greeting') -Items $items -BackLabel (T 'menu.exit') -Banner
         if (-not $choice) {
             # Ask before leaving so a stray Esc can never close the app on its own
             if (-not $WN.Interactive) { break }
@@ -278,6 +283,8 @@ try {
             'prefs'    { Show-WNToggles }
             'apps'     { Show-WNAppsMenu }
             'uninstall' { Show-WNUninstallMenu }
+            'office'   { Show-WNOfficeMenu }
+            'tour'     { Show-WNTour }
             'services' { Show-WNServicesMenu }
             'startup'  { Show-WNStartupMenu }
             'repair'   { Show-WNRepairMenu }

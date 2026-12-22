@@ -6,36 +6,35 @@ All notable changes to WinNow are listed here. The format follows
 ## [Unreleased]
 
 ### Planned
-- **1.8B Polish** (on the way): A closing dialog in the window's own look.
-- **1.8C Starting Point** (idea): A starting point tour of what WinNow offers and what is new; Office Helper: remove
-  Outlook (new or classic) and Office, install Thunderbird, LibreOffice or OpenOffice.
-- **1.8D GUI Terminal Update** (idea): A task window with the live output and a progress bar for updates, upgrades
-  and removals; it closes by itself when done.
+- **1.8D GUI Terminal Update** (on the way): A task window with the live output and a progress bar for updates,
+  upgrades and removals; it closes by itself when done.
 - **2.0 Store Edition** (idea): An MSIX package published in the Microsoft Store: a native launcher, updates through
   the Store, and the same tools.
 - More changes may be added and others removed.
 
-## [1.8A] - 2026-12-10 - Trusted Updates
+## [1.8C] - Starting Point
 
-The terminal and the graphical interface are both **1.8A Trusted Updates**. The window carries the Glassware workspace.
+The terminal and the graphical interface are both **1.8C Starting Point**. The window is marked **GUI Rethinked**.
 
 ### Added
 
-- Bring Update Apps, Glassware Linux and the animated PowerShell shortcut dialog to 1.8A.
-- Ship a signed Rust and NSIS installer and keep the signed PowerShell edition. Signed build fingerprints detect revisions with the same visible version.
-- Illustrate the 1.8A tour with WSL, session history, trusted updates, Update Apps and the shortcut dialog.
+- Add the New Year Glassware theme with violet surfaces and gold accents. Show the Christmas and New Year greeting at startup and in About in English and Spanish.
+- Carry forward the 1.8B Glassware changes, 1.8A Update Apps, Glassware Linux, signed build detection and Rust/NSIS installer channel.
 
 - Install and uninstall the WSL platform from its status card with inline progress and restart feedback. Delete individual distributions from their action menu after confirming permanent data loss.
 - **More from the author** on the About page (window and terminal): [Monto](https://github.com/eperez98/monto), personal and family finances for Panama, with an Open Monto button.
-- **Signed releases**: every release from 1.8A on ships `Winnow.zip.sig`, a signature of `Winnow.zip` made with the
-  WinNow release key. The updater (window, terminal and launcher) downloads both and checks the signature with the
-  public key built into WinNow before anything is unpacked; a release without a valid signature is not installed
-  and this copy keeps working as it was. The signature covers every script in the package. Maintainers sign with
-  `tools/Sign-WNRelease.ps1 -Zip Winnow.zip`.
-- **Session history**: each WinNow run is a session, and every backup it makes is tagged with it. Backups &
-  restore > **Session history** (`H` in the terminal backups menu, a third tab in the window) lists every session
-  with what it changed, and **Undo session** restores all of its backups, newest first, so every item goes back
-  to how it was before that session. Backups made before 1.8A have no session and stay in the backup list.
+- **Starting point tour**: the first time each version starts, a short tour shows what WinNow offers (Optimize,
+  Apps, Office Helper, backups and session history, profiles, simulation mode) and ends with what is new in the
+  running version, read from this CHANGELOG. In the window it is a card over each page; in the terminal, one
+  screen per step. It changes nothing. Open it again from About > Starting point tour, or `T` in the terminal.
+- **Office Helper** (Apps > Office Helper, `O` in the terminal): shows which Outlook and Office are on this PC and
+  removes the new Outlook app, classic Outlook (on its own when it was installed alone; when it came inside
+  Microsoft 365 or Office it leaves together with Office), or every Microsoft 365 / Office suite and the
+  Microsoft 365 app. Removal uses the same uninstallers as Settings > Apps, after the usual restore point and
+  backup; documents and .pst files are kept.
+- **Free alternatives** in Office Helper, installed with winget: Mozilla Thunderbird in place of Outlook, and
+  LibreOffice or Apache OpenOffice in place of Office. Before installing, WinNow says who makes each program, its
+  license, and that WinNow is not affiliated with them.
 
 ### Changed
 - Starting or stopping WSL or a distribution and updating Linux packages skip Windows restore points.
@@ -52,6 +51,12 @@ The terminal and the graphical interface are both **1.8A Trusted Updates**. The 
   first option of the App Manager. Apps outside the catalog, such as Steam, now show up.
   The search runs on its own instead of queuing behind the window's tasks, says "Searching all of winget..." at
   once, reports a winget that does not answer within 60 seconds, and asks for a name when the box is empty.
+- **Office Helper clears caches**: removing the new Outlook, classic Outlook or Office also deletes the caches they
+  leave in your profile (new Outlook data, address books, attachment cache, Office and Teams caches). Mail files
+  (.pst, .ost) and documents are never deleted, and Office's upload cache stays because it can hold documents not
+  sent yet. Removing Office now covers Office 2019, 2021, 2024 and Microsoft 365 with Outlook, OneNote, Visio and
+  Project, plus the Microsoft 365 tools: Teams (classic and new), the Teams meeting add-in, the Microsoft 365 app
+  and OneNote for Windows 10.
 - **Terminal Rethinked**: the terminal edition has a new logo (the WinNow tile drawn with box characters next to the
   name in block letters), a cleaner header, section headings drawn as rules, an accent bar on the selected option,
   and a progress bar with the percentage for every step of a batch. The main menu is reorganized like the window:
@@ -66,14 +71,6 @@ The terminal and the graphical interface are both **1.8A Trusted Updates**. The 
   About.
 - **Support development**: About and the rail open WinNow's PayPal donation page.
 - The window and the launcher say **GUI RETHINKED** instead of GUI PREVIEW.
-- **Smaller icons**: sidebar items, home tiles, buttons, cards and the launcher cards use smaller icons, and the
-  home tiles are more compact, so more tools fit on one screen.
-- **Reorganized menu**: Optimize lists Tweaks, Startup apps, Services and Preferences; Apps lists Install and
-  Uninstall; Maintain lists Windows Update, Repair, Backups and Profiles & schedules (moved there from WinNow);
-  then Network and System. **About** is pinned at the foot of the sidebar.
-- **Smoother animations**: each page fades in and rises a little; the sidebar highlight fades in and out; home
-  tiles grow smoothly on hover; the launcher logo grows in with a soft ease instead of a bounce, the dots pulse
-  gently, and the boot screen fades into the chooser.
 ### Fixed
 
 - Start `wsl --install` in an interactive Windows console so the Windows bootstrap can run and accept input. The status panel tracks the result and restart requirements.
@@ -84,27 +81,54 @@ The terminal and the graphical interface are both **1.8A Trusted Updates**. The 
 - Use a unique staging directory for each update and copy verified files using literal paths.
 
 
-## [1.7.6B] - 2026-12-03 - Linux & App Updates
+## [1.8B] - No release date yet - Polish
 
-### Added
-
-- Install and uninstall the WSL platform from its status card with inline progress and restart feedback. Delete individual distributions from their action menu after confirming permanent data loss.
-
-- Glassware Linux theme with a green palette and Linux-inspired navigation icons.
-- A dedicated WSL workspace with automatic status and version detection, distro cards, a live catalog grouped by family, inline installation output, and first launch after installation.
-- Update Apps next to Uninstall programs, with installed and available versions, selection and a separate Update all mode.
+The terminal and the graphical interface are both **1.8B Polish**. The window is marked **GUI Rethinked**.
 
 ### Changed
+- **Closing dialog**: when the window asks about the desktop shortcut on exit, it now opens its own dialog in the
+  window's look (light or dark) instead of a plain Yes/No message box: the WinNow logo, "Before you go" with where
+  the files are, one card per choice with what it does, and "Decide later" at the bottom. The result (shortcut
+  created, files removed when WinNow closes) shows in the same dialog, which then closes by itself. Esc or
+  "Decide later" changes nothing. If the dialog cannot open, the old question still asks.
 
-- The PowerShell edition's desktop shortcut prompt now uses theme-aware cards, a fade with vertical motion, and a keyboard-focusable Decide later action. The NSIS installer supplies its own shortcut.
-- Adopted the explicit, signed release packaging from 1.7.8A. The Rust and NSIS installer uses its existing separate update channel and includes new welcome artwork.
-- What's New includes illustrated slides for Update Apps, WSL and the PowerShell shortcut dialog in English and Spanish.
+## [1.8A] - No release date yet - Trusted Updates
 
-### Fixed
+The terminal and the graphical interface are both **1.8A Trusted Updates**. The window carries the final GUI Rethinked
+design, marked **GUI Rethinked** on the road to 2.0: it may still change before 2.0.
 
-- Detect same-version updates using a signed fingerprint of the application files. Skipping a build applies only to that release and fingerprint.
-- Start `wsl --install` in an interactive Windows console so the Windows bootstrap can run and accept input. The status panel tracks the result and restart requirements.
-- Show uninstall progress and verification even when the uninstall command is silent.
+### Added
+- **Signed releases**: every release from 1.8A on ships `Winnow.zip.sig`, a signature of `Winnow.zip` made with the
+  WinNow release key. The updater (window, terminal and launcher) downloads both and checks the signature with the
+  public key built into WinNow before anything is unpacked; a release without a valid signature is not installed
+  and this copy keeps working as it was. The signature covers every script in the package. Maintainers sign with
+  `tools/Sign-WNRelease.ps1 -Zip Winnow.zip`.
+- **Session history**: each WinNow run is a session, and every backup it makes is tagged with it. Backups &
+  restore > **Session history** (`H` in the terminal backups menu, a third tab in the window) lists every session
+  with what it changed, and **Undo session** restores all of its backups, newest first, so every item goes back
+  to how it was before that session. Backups made before 1.8A have no session and stay in the backup list.
+
+### Changed
+- **Calmer, more transparent design**: the sidebar sits directly on the translucent Windows backdrop, cards are
+  fainter and use one small corner radius instead of pill shapes, and the selected item is a neutral highlight with
+  the accent bar. The accent colour is kept for the main button of each page. Home drops the big blue banner and the
+  grid of identical tool tiles: it shows the name with "Proudly made in Panama PTY507", the recommended next step,
+  every tool in a list grouped like the sidebar with what each one does, and this PC.
+- **Smaller icons**: sidebar items, home tiles, buttons, cards and the launcher cards use smaller icons, and the
+  home tiles are more compact, so more tools fit on one screen.
+- **Reorganized menu**: Optimize lists Tweaks, Startup apps, Services and Preferences; Apps lists Install and
+  Uninstall; Maintain lists Windows Update, Repair, Backups and Profiles & schedules (moved there from WinNow);
+  then Network and System. **About** is pinned at the foot of the sidebar.
+- **Smoother animations**: each page fades in and rises a little; the sidebar highlight fades in and out; home
+  tiles grow smoothly on hover; the launcher logo grows in with a soft ease instead of a bounce, the dots pulse
+  gently, and the boot screen fades into the chooser.
+- **GUI Rethinked** tag next to the name in the sidebar, in the window title and on the launcher (it said PREVIEW).
+
+## [1.7.8A] - Release Candidate
+
+### Changed
+- Release packages use an explicit app-file list and verify the ZIP with the pinned public key before distribution.
+- The local and online launch paths share one Windows PowerShell entry point.
 
 ## [1.7.6A] - Adjustment Review
 

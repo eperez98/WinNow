@@ -72,7 +72,7 @@ $script:WNGuiThemes = @{
     }
 
 }
-$script:WNGuiThemeNames = @('Light', 'Dark', 'Navidad', 'Linux')
+$script:WNGuiThemeNames = @('Light', 'Dark', 'Navidad', 'Linux', 'NewYear')
 # Tool icon colours per sidebar group (diagonal gradients, like app icons)
 $script:WNGuiArt = @{
     'main.secOptimize' = @('#FFFF9F0A', '#FFFF6B00')
@@ -1411,20 +1411,18 @@ function Build-WNGuiAbout {
         (New-WNGuiText (T 'brand.madeIn') -Dim -Size 12 -Margin '0,2,0,0'))
     $info.VerticalAlignment = 'Center'
     $repo = New-WNGuiButton (T 'about.repo') -Icon 'E71B' -Always -OnClick { Start-Process $WN.Repo }
-    $repo.VerticalAlignment = 'Center'
-    [Windows.Controls.DockPanel]::SetDock($repo, 'Right')
-    $head = New-Object Windows.Controls.DockPanel
-    [void]$head.Children.Add($repo)
-    # Support development: PayPal donation page
+    $tour = New-WNGuiButton (T 'tour.button') -Icon 'E7BE' -Always -OnClick { Show-WNGuiTour }
     $donate = New-WNGuiButton (T 'about.donate') -Icon 'EB51' -Always -OnClick { Start-Process $WN.Donate }
     $donate.ToolTip = T 'about.donateTip'
-    $donate.VerticalAlignment = 'Center'
-    $donate.Margin = '0,0,8,0'
-    [Windows.Controls.DockPanel]::SetDock($donate, 'Right')
-    [void]$head.Children.Add($donate)
+    $links = New-WNGuiPanel -Children @($tour, $donate, $repo)
+    $links.VerticalAlignment = 'Center'
+    [Windows.Controls.DockPanel]::SetDock($links, 'Right')
+    $head = New-Object Windows.Controls.DockPanel
+    [void]$head.Children.Add($links)
     [void]$head.Children.Add((New-WNGuiPanel -Children @($logo, $info)))
     $stack = New-WNGuiPanel -Orientation Vertical -Children @(
         (New-WNGuiGlass $head),
+        (New-WNGuiCard -Title (T 'holiday.greeting') -Icon 'E734'),
         (New-WNGuiCard -Title (T 'about.whatTitle') -Text (T 'about.what') -Icon 'E946'),
         (New-WNGuiCard -Title (T 'about.coreTitle') -Icon 'E950' -Extra (New-WNGuiAboutLines 'about.core')),
         (New-WNGuiCard -Title (T 'about.releasesTitle') -Icon 'E81C' -Extra (New-WNGuiAboutLines 'about.releases')),
@@ -1433,6 +1431,132 @@ function Build-WNGuiAbout {
             (New-WNGuiButton (T 'about.montoOpen') -Icon 'E8A7' -Always -OnClick { Start-Process $WN.Monto })))
     )
     $p.Body = New-WNGuiScroll $stack
+}
+
+# ---- Office Helper
+function Update-WNGuiOffice {
+    Start-WNGuiJob -Label (T 'off.reading') -Script { Get-WNOfficeStateText (Get-WNOfficeState) }.ToString() -OnDone {
+        param($out)
+        $script:WNGui.OfficeStatus.Text = "$(@($out)[-1])"
+    }
+}
+
+function Build-WNGuiOffice {
+    param($p)
+    $g = $script:WNGui
+    $g.OfficeStatus = New-WNGuiText (T 'off.reading') -Wrap
+    $remove = {
+        $what = $this.Tag
+        if (-not (Confirm-WNGui (T "off.$($what)Ask") -Danger)) { return }
+        Start-WNGuiJob -Label (T "off.$($what)Title") -Arguments @($WN.DryRun, $what) -Script {
+            param($dry, $what)
+            $WN.DryRun = $dry
+            switch ($what) { 'new' { Remove-WNNewOutlook } 'classic' { Remove-WNClassicOutlook } 'office' { Remove-WNOffice } }
+        }.ToString() -OnDone { Update-WNGuiOffice }
+    }
+    $install = {
+        $key = $this.Tag
+        $a = $script:WNOfficeAlternatives | Where-Object Key -eq $key | Select-Object -First 1
+        # The rights note comes first: these programs belong to their own projects
+        if (-not (Confirm-WNGui "$(Get-WNOfficeRightsNote $key)`n`n$(T 'off.installAsk')")) { return }
+        Start-WNGuiJob -Label (T 'off.install' $a.Name) -Arguments @($WN.DryRun, $key) -Script {
+            param($dry, $key)
+            $WN.DryRun = $dry
+            Install-WNOfficeAlternative $key
+        }.ToString()
+    }
+    $stack = New-WNGuiPanel -Orientation Vertical -Children @(
+        (New-WNGuiCard -Title (T 'off.stateTitle') -Icon 'E946' -Extra $g.OfficeStatus),
+        (New-WNGuiText (T 'off.secRemove') -Style Section))
+    foreach ($r in @(@('new', 'E715'), @('classic', 'E715'), @('office', 'E7C3'))) {
+        [void]$stack.Children.Add((New-WNGuiCard -Title (T "off.$($r[0])Title") -Text (T "off.$($r[0])Text") -Icon $r[1] -Buttons @(
+            New-WNGuiButton (T 'gui.remove') -Icon 'E74D' -Tag $r[0] -OnClick $remove)))
+    }
+    [void]$stack.Children.Add((New-WNGuiText (T 'off.secAlt') -Style Section))
+    foreach ($a in $script:WNOfficeAlternatives) {
+        [void]$stack.Children.Add((New-WNGuiCard -Title $a.Name -Text "$(T "off.for.$($a.For)")  -  $(T 'off.license' $a.Owner $a.License)" -Icon 'E896' -Buttons @(
+            New-WNGuiButton (T 'gui.installOne') -Icon 'E896' -Tag $a.Key -OnClick $install)))
+    }
+    [void]$stack.Children.Add((New-WNGuiText (T 'off.rightsShort') -Dim -Size 12 -Wrap -Margin '4,4,0,0'))
+    $p.Body = New-WNGuiScroll $stack
+    $p.OnShow = { Update-WNGuiOffice }
+}
+
+# ---- Starting point tour: a card over the window; each step shows its page behind it
+function Show-WNGuiTour {
+    $g = $script:WNGui
+    if (-not $g.Tour) {
+        $xaml = @'
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#59000000" Visibility="Collapsed">
+  <Border x:Name="TourCard" Width="470" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,64"
+          CornerRadius="12" BorderThickness="1" Padding="24,20,24,18">
+    <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.35" Direction="270"/></Border.Effect>
+    <StackPanel>
+      <TextBlock x:Name="TourStep" FontSize="12"/>
+      <TextBlock x:Name="TourTitle" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"/>
+      <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+        <TextBlock x:Name="TourText" FontSize="13.5" TextWrapping="Wrap" LineHeight="20"/>
+      </ScrollViewer>
+      <DockPanel Margin="0,18,0,0">
+        <Button x:Name="TourNext" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+        <Button x:Name="TourBack" DockPanel.Dock="Right"/>
+        <Button x:Name="TourSkip" HorizontalAlignment="Left"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Grid>
+'@
+        $layer = [Windows.Markup.XamlReader]::Parse($xaml)
+        [Windows.Controls.Grid]::SetColumnSpan($layer, 2)
+        $t = @{ Layer = $layer; Index = 0 }
+        foreach ($n in 'TourCard', 'TourStep', 'TourTitle', 'TourText', 'TourNext', 'TourBack', 'TourSkip') { $t[$n] = $layer.FindName($n) }
+        $t.TourCard.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'CardBorder')
+        foreach ($n in 'TourStep', 'TourText') { $t[$n].SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'FgDim') }
+        $t.TourTitle.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Fg')
+        $t.TourNext.Style = $g.Window.Resources['AccentBtn']
+        $t.TourBack.Style = $g.Window.Resources['Btn']
+        $t.TourSkip.Style = $g.Window.Resources['Btn']
+        $t.TourSkip.Content = T 'tour.skip'
+        $t.TourBack.Content = T 'tour.back'
+        $t.TourNext.Add_Click({ $t = $script:WNGui.Tour; if ($t.Index -ge $script:WNTourSteps.Count - 1) { Hide-WNGuiTour } else { Set-WNGuiTourStep ($t.Index + 1) } })
+        $t.TourBack.Add_Click({ Set-WNGuiTourStep ($script:WNGui.Tour.Index - 1) })
+        $t.TourSkip.Add_Click({ Hide-WNGuiTour })
+        $layer.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { Hide-WNGuiTour; $e.Handled = $true } })
+        [void]$g.Window.FindName('Root').Children.Add($layer)
+        $g.Tour = $t
+    }
+    # Opaque card in the current theme, so the text reads over any page
+    $g.Tour.TourCard.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Popup')
+    $g.Tour.Layer.Visibility = 'Visible'
+    Set-WNGuiTourStep 0
+}
+
+function Set-WNGuiTourStep {
+    param([int]$Index)
+    $t = $script:WNGui.Tour
+    $n = $script:WNTourSteps.Count
+    $Index = [Math]::Max(0, [Math]::Min($Index, $n - 1))
+    $t.Index = $Index
+    $s = $script:WNTourSteps[$Index]
+    if ($script:WNGui.Pages.Contains($s.Page)) { Show-WNGuiPage $s.Page }
+    $title, $body = Get-WNTourText $s.Key
+    $t.TourStep.Text = T 'tour.step' ($Index + 1) $n
+    $t.TourTitle.Text = $title
+    $t.TourText.Text = $body
+    $t.TourBack.IsEnabled = $Index -gt 0
+    $t.TourNext.Content = if ($Index -eq $n - 1) { T 'tour.done' } else { T 'tour.next' }
+    $ease = New-Object Windows.Media.Animation.CubicEase
+    $fade = New-Object Windows.Media.Animation.DoubleAnimation 0.4, 1, ([Windows.Duration][TimeSpan]::FromMilliseconds(220))
+    $fade.EasingFunction = $ease
+    $t.TourCard.BeginAnimation([Windows.UIElement]::OpacityProperty, $fade)
+    [void]$t.TourNext.Focus()
+}
+
+function Hide-WNGuiTour {
+    $script:WNGui.Tour.Layer.Visibility = 'Collapsed'
+    Save-WNSetting 'TourSeen' $WN.Version
+    Show-WNGuiPage 'home'
 }
 
 # ---- Backups & restore
@@ -1841,7 +1965,7 @@ function Update-WNGuiHero {
     $h = $script:WNGui.Hero
     if (-not $h) { return }
     $name = $script:WNGui.ThemeName
-    $spec = switch ($name) { 'Light' { @('#CCDCE8F7', '#99F5F8FC') } 'Navidad' { @('#FF1E5B3E', '#FF0E3324') } 'Linux' { @('#FF284D40', '#FF172620') } default { @('#FF233B5E', '#FF131D30') } }
+    $spec = switch ($name) { 'Light' { @('#CCDCE8F7', '#99F5F8FC') } 'Navidad' { @('#FF1E5B3E', '#FF0E3324') } 'Linux' { @('#FF284D40', '#FF172620') } 'NewYear' { @('#FF3C3058', '#FF191427') } default { @('#FF233B5E', '#FF131D30') } }
     $h.Box.Background = [Windows.Media.Brush](ConvertTo-WNBrush $spec -Diagonal)
     $h.Art.Visibility = if ($name -eq 'Navidad') { 'Visible' } else { 'Collapsed' }
     if ($h.Mark) {
@@ -1863,7 +1987,7 @@ function Build-WNGuiHome {
     # Hero (WinUI 3 Gallery style): the version line and the name over the theme's art
     $hero = New-Object Windows.Controls.Border
     $hero.CornerRadius = 8
-    $hero.Height = 178
+    $hero.Height = 202
     $heroGrid = New-Object Windows.Controls.Grid
     $heroGrid.ClipToBounds = $true
     $mark = New-WNGuiImage 'Winnow_512.png' 300 0.2
@@ -1879,6 +2003,7 @@ function Build-WNGuiHome {
         (New-WNGuiText "WinNow $($WN.GuiVersion) - $($WN.GuiChannel)" -Size 13),
         $name,
         (New-WNGuiText (T 'tagline') -Size 14),
+        (New-WNGuiText (T 'holiday.greeting') -Size 14 -Bold -Wrap -Margin '0,6,0,0'),
         (New-WNGuiText "$(T 'glassware.homeGuide')  -  $(T 'brand.madeIn')" -Dim -Size 12 -Margin '0,6,0,0'))
     $intro.VerticalAlignment = 'Top'
     $intro.Margin = '36,30,0,0'
@@ -2046,7 +2171,7 @@ function Hide-WNGuiThemeFlyout {
 
 function Set-WNGuiTheme {
     # Light / Dark / Navidad at any time: brushes, title bar and backdrop tint, badges, logo, window icon, Home art
-    param([ValidateSet('Light', 'Dark', 'Navidad', 'Linux')][string]$Name, [switch]$Save)
+    param([ValidateSet('Light', 'Dark', 'Navidad', 'Linux', 'NewYear')][string]$Name, [switch]$Save)
     $g = $script:WNGui
     $t = $script:WNGuiThemes[$Name]
     $g.Theme = $t
@@ -2512,6 +2637,7 @@ function Show-WNGui {
     Register-WNGuiPage 'apps' 'E71D' 'main.secApps' (T 'main.apps') (T 'gui.appsSub') ${function:Build-WNGuiApps} -Hint (T 'main.appsHint' @($WN.Config.apps).Count)
     Register-WNGuiPage 'uninstall' 'E74D' 'main.secApps' (T 'main.uninstall') (T 'gui.uninstallSub') ${function:Build-WNGuiUninstall} -Hint (T 'main.uninstallHint')
     Register-WNGuiPage 'appUpdates' 'E895' 'main.secApps' (T 'appUpdates.title') (T 'appUpdates.subtitle') ${function:Build-WNGuiAppUpdates}
+    Register-WNGuiPage 'office' 'E7C3' 'main.secApps' (T 'off.title') (T 'off.sub') ${function:Build-WNGuiOffice} -Hint (T 'off.menuHint')
     Register-WNGuiPage 'updates' 'E895' 'main.secMaintain' (T 'main.updates') (T 'main.updatesHint') ${function:Build-WNGuiUpdates} -Hint (T 'main.updatesHint')
     Register-WNGuiPage 'repair' 'E90F' 'main.secMaintain' (T 'main.repair') (T 'gui.repairSub') ${function:Build-WNGuiRepair} -Hint (T 'main.repairHint')
     Register-WNGuiPage 'backups' 'E81C' 'main.secMaintain' (T 'main.backups') (T 'bkm.subtitle') ${function:Build-WNGuiBackups} -Hint (T 'main.backupsHint')
@@ -2534,8 +2660,9 @@ function Show-WNGui {
         [void]$this.Activate()
         Show-WNGuiPage 'home'
         if ($script:WNGui.StartupCheck) { Start-WNGuiUpdateCheck -Startup }
-        # People coming from an older version see what changed, once
+        # People coming from an older version see the What's new slides; a new user gets the starting point tour
         if (Test-WNGuiNewsDue) { Show-WNGuiNews }
+        elseif (Test-WNTourDue) { Show-WNGuiTour }
     })
     $window.Add_Closing({
         param($s, $e)

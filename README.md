@@ -1,14 +1,16 @@
 <p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
 <p align="center">
-  <img src="docs/readme-hero-18a-en.png" width="1280" alt="WinNow 1.8A Trusted Updates in Glassware Linux"/>
+  <img src="screenshots/en/winnow-18c-new-year.png" width="1280" alt="WinNow 1.8C in the New Year theme"/>
 </p>
 
 <p align="center"><b>Debloat, harden and maintain Windows 10/11 from the terminal or from the graphical interface.</b></p>
 <p align="center"><sub>Proudly made in Panama PTY507</sub></p>
 
+<p align="center"><b>🎄 Merry Christmas and Happy New Year! · ¡Feliz Navidad y feliz Año Nuevo!</b></p>
+
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.8A%20Trusted%20Updates-10B981?style=flat-square"/>
+  <img src="https://img.shields.io/badge/version-1.8C%20Starting%20Point-10B981?style=flat-square"/>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?style=flat-square"/>
   <img src="https://img.shields.io/badge/PowerShell-5.1%20%7C%207-22D3EE?style=flat-square"/>
   <img src="https://img.shields.io/badge/language-English%20%7C%20Espa%C3%B1ol-6EE7B7?style=flat-square"/>
@@ -37,37 +39,32 @@ same way. See the [CHANGELOG](CHANGELOG.md).
 
 | Edition | Version | Status |
 |---|---|---|
-| Terminal | **1.8A** | Trusted Updates (Terminal Rethinked) |
-| Graphical interface | **1.8A** | Trusted Updates (Glassware) |
+| Terminal | **1.8C** | Starting Point (Terminal Rethinked) |
+| Graphical interface | **1.8C** | Starting Point (Glassware) |
 
 > [!NOTE]
 > Both editions now have the same modules: tweaks, preferences, services, startup apps, apps, uninstall
 > programs, repair, Windows Update, backups and restore, DNS, hosts, system information and logs.
-> Both run on the same engine and both are at **1.8A**. The window uses **Glassware**. Either Terminal button switches from the GUI after the current task finishes, and `G` in the terminal opens the window.
+> Both run on the same engine and both are at **1.8C**. The window uses **Glassware**. Either Terminal button switches from the GUI after the current task finishes, and `G` in the terminal opens the window.
 
-## What’s new in 1.8A
-
-- **Session history.** Open **Backups & history → Session history** to review backups for a run and undo that session’s recorded adjustments.
-- **Trusted updates.** WinNow verifies the signature and application fingerprint. A changed build can appear as an update even when its displayed version stays the same.
-- **Update Apps.** Find it in **Applications**, beside **Uninstall programs**. Compare installed and available versions, then install the selection or use **Update all**.
-- **Glassware Linux.** The green theme adds Linux-inspired navigation and Tux. The PowerShell edition’s shortcut prompt follows the active theme.
-- **What's New.** The illustrated tour covers WSL, session history, signed updates, app updates, and the shortcut dialog.
-
-![Update Apps in WinNow 1.8A](screenshots/en/winnow-18a-updates.png)
-
-| Official WSL catalog | PowerShell shortcut dialog |
-| --- | --- |
-| ![Grouped WSL catalog in Glassware Linux](screenshots/en/winnow-18a-catalog.png) | ![Glassware Light shortcut dialog](screenshots/en/winnow-18a-exit.png) |
-
-The screenshots use example data.
+Starting Point adds a guided tour and Office Helper.
 
 **Glassware navigation.** Home shows system status and recent results. Related tools appear in section tabs. Adjustments uses one preset menu and opens review from the selection summary.
 
+## What’s new in 1.8C
+
+- **Starting Point and Office Helper.** Open the tour from Home or About. Office Helper sits in **Applications** for managing Office and Outlook.
+- **New Year.** Select the violet-and-gold theme in the appearance menu. A Christmas and New Year greeting appears at startup and in About.
+- **Polish and Trusted Updates.** This build includes the 1.8B Glassware improvements, the themed shortcut prompt for the PowerShell edition, session history, Update Apps, WSL management and signed updates.
+- **Downloads.** Get the [Windows installer](https://github.com/eperez98/WinNow/releases/download/v1.8.2.1/WinNow-1.8.2.1-x64-setup.exe) or the [signed PowerShell ZIP](https://github.com/eperez98/WinNow/releases/download/v1.8.2.1/Winnow.zip).
+
+![New Year theme and greeting in About](screenshots/en/winnow-18c-about.png)
+
 ## Windows Subsystem for Linux
 
-![WSL status in WinNow](screenshots/en/winnow-18a-wsl.png)
+![WSL status in WinNow](screenshots/wsl-status.png)
 
-[Distribution cards](screenshots/wsl-distros.png) | [Official catalog search](screenshots/en/winnow-18a-catalog.png)
+[Distribution cards](screenshots/wsl-distros.png) | [Official catalog search](screenshots/wsl-lettered.png)
 
 Open **WSL** from the sidebar. **WSL status** checks the installed platform and reports its version and details in the page. Update WSL or shut down all running distributions from this tab.
 
@@ -80,10 +77,6 @@ The selected pill slides between WSL tabs, and each panel enters horizontally. T
 **Distribution catalog** reads Microsoft’s live list through WSL. The list is grouped by family. Each row shows the distribution logo, a short description and the release when Microsoft includes one. Search by distribution, family or version, then select a result. Installation progress stays in the WSL page. After a successful installation WinNow opens the selected distribution for first-run setup. [Microsoft WSL commands](https://learn.microsoft.com/windows/wsl/basic-commands)
 
 ## Quick start
-
-**Windows installer (x64).** Download [WinNow-1.8.0.1-x64-setup.exe](https://github.com/eperez98/WinNow/releases/download/v1.8.0.1/WinNow-1.8.0.1-x64-setup.exe). Setup creates desktop and Start menu shortcuts. The installed edition checks for signed installer updates.
-
-**PowerShell edition.**
 
 Open **PowerShell** (or Windows Terminal) and run this one line:
 
@@ -170,7 +163,7 @@ simulation mode. Long tasks run in the background and stream their output into t
 
 ![Glassware workspace](screenshots/adjustments-lettered.png)
 
-![Trusted screen](gui/news/en/trusted.png)
+![Tour screen](gui/news/en/tour.png)
 
 
 ## Tweak levels

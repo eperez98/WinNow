@@ -1,4 +1,4 @@
-# modules/System.ps1
+﻿# modules/System.ps1
 # System information, logs and session settings.
 
 function Get-WNSystemInfo {
@@ -226,7 +226,7 @@ function Show-WNBackupsMenu {
 
 function Show-WNAbout {
     # Same content as the About page of the window
-    $lines = @("WinNow $($WN.Version) $($WN.Channel) - $($WN.Author)", (T 'tagline'), $WN.Repo, (T 'about.donateLine' $WN.Donate), (T 'about.montoLine' $WN.Monto), '')
+    $lines = @("WinNow $($WN.Version) $($WN.Channel) - $($WN.Author)", (T 'tagline'), (T 'holiday.greeting'), $WN.Repo, (T 'about.donateLine' $WN.Donate), (T 'about.montoLine' $WN.Monto), '')
     foreach ($s in 'what', 'core', 'releases', 'future') {
         $lines += (T "about.$($s)Title").ToUpper()
         if ($s -eq 'future') { $lines += "  $(T 'about.futureNote')" }

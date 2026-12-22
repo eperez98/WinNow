@@ -1,6 +1,12 @@
 ﻿# gui/Experience.ps1
 # Glassware palettes share the same surfaces and use separate accents for primary actions and text.
 $glassware = @{
+    NewYear = @{
+        Bg = '#FF151327'; GlassBg = '#EE151327'; Card = '#FF29253E'; CardBorder = '#52D5BC88'; Hover = '#FF3B3355'
+        Layer = '#F0201A33'; LayerBorder = '#4B9987B6'; Fg = '#FFFFFAF4'; FgDim = '#FFD6CBE3'
+        AccentSolid = '#FFEAC67A'; Accent = '#FFEAC67A'; AccentFg = '#FF241832'; AccentText = '#FFFFDB8E'; Selected = '#9B675384'
+        Code = '#FF181426'; IconBg = '#FF3C3154'; IconFg = '#FFF6D68F'
+    }
     Linux = @{
         Bg = '#FF17231F'; GlassBg = '#EE17231F'; Card = '#FF22372F'; CardBorder = '#4D7BB49D'; Hover = '#FF324C41'
         Layer = '#FF1B2B25'; LayerBorder = '#4A77AA96'; Fg = '#FFF0FAF4'; FgDim = '#FFB3CDBF'
@@ -24,6 +30,7 @@ $glassware = @{
     }
 }
 $script:WNGuiThemes['Linux'] = $script:WNGuiThemes['Dark'].Clone()
+$script:WNGuiThemes['NewYear'] = $script:WNGuiThemes['Dark'].Clone()
 foreach ($name in $glassware.Keys) {
     foreach ($token in $glassware[$name].Keys) { $script:WNGuiThemes[$name][$token] = $glassware[$name][$token] }
     $script:WNGuiThemeSwatch[$name] = @($glassware[$name].Bg, $glassware[$name].AccentSolid)
@@ -31,6 +38,7 @@ foreach ($name in $glassware.Keys) {
 
 # Colour blobs behind the glass and the surface of the open navigation pane
 $script:WNGuiGlass = @{
+    NewYear = @{ Blobs = @('#FF655385'); NavBg = @('#F235294B@0', '#F01D182E@1'); Popup = '#FF292238' }
     Linux   = @{ Blobs = @('#FF39644F'); NavBg = @('#F2334B3D@0', '#F0182921@1'); Popup = '#FF202F29' }
     Dark    = @{ Blobs = @('#FF45638A'); NavBg = @('#EE2D425B@0', '#ED142236@1'); Popup = '#FF233147' }
     Light   = @{ Blobs = @('#FFACCBED'); NavBg = @('#F5EDF3FB@0', '#E2C9D9F2@1'); Popup = '#FFFBFAF8' }
@@ -265,7 +273,7 @@ function Build-WNGuiNav {
     $sections = [ordered]@{
         home = @{ Label = 'gui.navHome'; Pages = @('home') }
         tweaks = @{ Label = 'glassware.adjustments'; Pages = @('tweaks', 'prefs', 'startup', 'services') }
-        apps = @{ Label = 'glassware.apps'; Pages = @('apps', 'uninstall', 'appUpdates') }
+        apps = @{ Label = 'glassware.apps'; Pages = @('apps', 'uninstall', 'appUpdates', 'office') }
         repair = @{ Label = 'main.secMaintain'; Pages = @('repair', 'updates', 'profiles') }
         backups = @{ Label = 'glassware.recovery'; Pages = @('backups') }
         system = @{ Label = 'glassware.tools'; Pages = @('system', 'dns', 'hosts', 'logs' ) }
@@ -358,7 +366,9 @@ $script:WNNewsByVersion = [ordered]@{
     '1.7.2' = @('upgrade')
     '1.7.3' = @('glassware')
     '1.7.4A' = @('glasswarePolish')
-    '1.8A' = @('wsl', 'history', 'trusted', 'linuxRelease', 'exit176b')
+    '1.8A' = @('wsl', 'history', 'trusted')
+    '1.8B' = @('exit')
+    '1.8C' = @('tour', 'office', 'newYear', 'linuxRelease')
     '1.7.6B' = @('linuxRelease', 'wsl176b', 'exit176b')
     '1.7.6A' = @('adjustmentPlan')
 }
